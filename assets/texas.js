@@ -225,43 +225,54 @@
 
   async function precinctMap() {
     const host = app.querySelector('#pr'); let P;
-    try { P = await (await fetch(ROOT + 'assets/dallas_precincts.json?v=1')).json(); } catch (e) { host.innerHTML = '<p class="note">The precinct map could not load.</p>'; return; }
+    try { P = await (await fetch(ROOT + 'assets/dallas_precincts.json?v=2')).json(); } catch (e) { host.innerHTML = '<p class="note">The precinct map could not load.</p>'; return; }
     if (!P.ids) return;
-    const $ = s => app.querySelector(s), NP = P.ids.length, YRS = Object.keys(P.years).map(Number).sort((a, b) => b - a);
-    let year = YRS[0], ri = 0, mode = 'm', hot = null;
-    const Yd = () => P.years[year], races = () => Yd().races;
-    const rv = (row, k) => row ? [row[2 + 3 * k], row[3 + 3 * k], row[4 + 3 * k]] : null;
-    const mgv = row => { if (!row) return null; const s = rv(row, ri), t = s[0] + s[1]; return t ? (s[1] - s[0]) / t * 100 : null; };
-    const tov = row => row && row[0] ? row[1] / row[0] * 100 : null;
-    const tint = m => `color-mix(in oklab, var(${m >= 0 ? '--dem' : '--rep'}) ${Math.round(10 + 90 * Math.min(1, Math.abs(m) / 80) ** .8)}%, var(--surface))`;
-    const ttint = t => `color-mix(in oklab, var(--ink-2) ${Math.round(6 + 84 * Math.max(0, Math.min(1, (t - 20) / 70)))}%, var(--surface))`;
-    host.innerHTML = `<svg viewBox="0 0 ${P.w} ${P.h}" role="img" aria-label="Map of Dallas County precincts"><defs><pattern id="pr-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45) scale(.9)"><rect width="8" height="8" fill="var(--grid)"/><line x1="0" y1="0" x2="0" y2="8" stroke="var(--ink-3)" stroke-width="1.6" opacity=".5"/></pattern></defs><g>${P.p.map((d, i) => `<path class="pm-p" data-i="${i}" d="${d}"/>`).join('')}</g></svg><div class="pm-tip" hidden></div>`;
-    const svg = host.querySelector('svg'), tip = host.querySelector('.pm-tip');
-    const fill = i => { const row = Yd().d[i]; if (!row) return 'url(#pr-hatch)'; if (mode === 'm') { const m = mgv(row); return m == null ? 'var(--grid)' : tint(m); } const t = tov(row); return t == null ? 'var(--grid)' : ttint(t); };
-    const showTip = (i, x, y) => { const row = Yd().d[i], st = Yd().st[i], id = P.ids[i]; let h = `<b>Precinct ${esc(id)}</b><br>`;
-      if (!row) h += `<small>${st === 2 ? `This precinct did not exist in ${year}.` : `Its lines changed after ${year}, so ${year} is not shaded here.`}</small>`;
-      else { const s = rv(row, ri), m = mgv(row), t = tov(row); h += `${year} ${esc(races()[ri])}: <b class="${m == null ? '' : cls(m)}">${m == null ? 'no votes' : lb(m)}</b><br><small>Democrat ${N(s[1])} · Republican ${N(s[0])}</small><br>${row[0] ? `${N(row[1])} of ${N(row[0])} registered voted (${t.toFixed(1)}%)` : 'no registered voters'}`; }
+    const $ = s => app.querySelector(s), NY = P.years.length, NP = P.ids.length;
+    let yi = NY - 1, mode = 'm', lines = 'now', hot = null, timer = null, curSet = null;
+    const yr = () => P.years[yi], MG = m => m == null ? 'too few votes' : `${m >= 0 ? 'D' : 'R'}+${Math.abs(m).toFixed(1)}`;
+    const mgOf = r => r && r[2] + r[3] >= 30 ? (r[3] - r[2]) / (r[2] + r[3]) * 100 : null, toOf = r => r && r[0] >= 30 ? r[1] / r[0] * 100 : null;
+    const SC = 60, tint = m => `color-mix(in oklab, var(${m >= 0 ? '--dem' : '--rep'}) ${Math.round(10 + 90 * Math.min(1, Math.abs(m) / SC) ** .8)}%, var(--surface))`;
+    const ttint = t => `color-mix(in oklab, var(--ink-2) ${Math.round(6 + 84 * Math.max(0, Math.min(1, (t - 15) / 70)))}%, var(--surface))`;
+    const HATCH = 'repeating-linear-gradient(45deg, var(--grid) 0 3px, color-mix(in oklab, var(--ink-3) 50%, var(--grid)) 3px 4.5px)';
+    const cur = () => lines === 'now' ? { ids: P.ids, p: P.p, d: P.d[yr()], key: 'now' } : (() => { const k = P.ys[yr()], s = P.sets[k]; return { ids: s.ids, p: s.p, d: P.od[yr()], key: k }; })();
+    const paint = () => { const C = cur(); if (curSet !== C.key) {
+        host.innerHTML = `<svg viewBox="0 0 ${P.w} ${P.h}" role="img" aria-label="Map of Dallas County by precinct"><defs><pattern id="pr-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45) scale(1.4)"><rect width="8" height="8" fill="var(--grid)"/><line x1="0" y1="0" x2="0" y2="8" stroke="var(--ink-3)" stroke-width="1.6" opacity=".5"/></pattern></defs><g>${C.p.map((d, i) => `<path class="pm-p" data-i="${i}" d="${d}"/>`).join('')}</g><path class="pm-county" d="${P.o}"/></svg><div class="pm-tip" hidden></div>`;
+        curSet = C.key; hot = null; } };
+    const fillOf = (C, i) => { const r = C.d[i]; if (!r) return 'url(#pr-hatch)'; if (mode === 'm') { const m = mgOf(r); return m == null ? 'url(#pr-hatch)' : tint(m); } const t = toOf(r); return t == null ? 'url(#pr-hatch)' : ttint(t); };
+    const spark = i => { const ms = P.years.map(y => mgOf(P.d[y][i])), W = 220, H = 56, top = Math.max(20, ...ms.filter(m => m != null).map(Math.abs)), X = k => 6 + k / (NY - 1) * (W - 12), Y = m => 4 + (top - m) / (2 * top) * (H - 8);
+      let d = '', pen = false; ms.forEach((m, k) => { if (m == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(k).toFixed(1)},${Y(m).toFixed(1)}`; pen = true; });
+      return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ink-3)" stroke-dasharray="2 3"/><path d="${d}" fill="none" stroke="var(--ink-2)" stroke-width="1.5"/>${ms.map((m, k) => m == null ? '' : `<circle cx="${X(k)}" cy="${Y(m)}" r="${k === yi ? 4 : 2}" fill="var(${m >= 0 ? '--dem' : '--rep'})"/>`).join('')}<text x="2" y="${H - 1}" font-size="9" fill="var(--ink-3)">${P.years[0]}</text><text x="${W - 2}" y="${H - 1}" font-size="9" fill="var(--ink-3)" text-anchor="end">${P.years[NY - 1]}</text></svg>`; };
+    const showTip = (i, x, y) => { const C = cur(), r = C.d[i], id = C.ids[i], tip = host.querySelector('.pm-tip'); let h = `<b>Precinct ${esc(id)}</b>${lines === 'own' ? ` · ${yr()} lines` : ''}<br>`;
+      if (!r) { const st = lines === 'now' ? P.st[yr()][i] : 4; h += `<small>${st === 2 ? `This precinct did not exist in ${yr()}.` : st === 4 ? `No votes were reported here in ${yr()}.` : `Its lines changed after ${yr()}, so ${yr()} can’t be shown here.`}</small>`; }
+      else if (!r[0] && !r[2] && !r[3]) h += `<small>No registered voters or votes here in ${yr()}.</small>`;
+      else { const m = mgOf(r), t = toOf(r); h += `${yr()} ${esc(P.race[yi])}: <b>${MG(m)}</b>${t != null ? ` · turnout ${t.toFixed(0)}%` : ''}<br><small>Democrat ${N(r[3])} · Republican ${N(r[2])} · ${N(r[1])} of ${N(r[0])} registered voted</small>`; if (lines === 'now' && P.st[yr()][i] === 3) h += `<br><small>Added up from older precincts that make up this one.</small>`; }
+      if (lines === 'now') h += spark(i) + `<small>Margin in each November election since ${P.years[0]}; gaps are years its lines don’t match</small>`;
       tip.innerHTML = h; tip.hidden = false; const box = host.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
       tip.style.left = Math.max(4, Math.min(box.width - tw - 4, x + 14)) + 'px'; tip.style.top = Math.max(4, y - th - 12 < 0 ? y + 16 : y - th - 12) + 'px'; };
-    const draw = () => {
-      svg.querySelectorAll('.pm-p').forEach(e => { e.style.fill = fill(+e.dataset.i); });
-      const d = Yd().d, ms = d.map(mgv).filter(x => x != null), shaded = d.filter(Boolean).length, rd = ms.filter(m => m > 0).length, rr = ms.filter(m => m < 0).length;
-      let R = 0, D = 0; d.forEach(row => { if (row) { const s = rv(row, ri); R += s[0]; D += s[1]; } });
-      $('#pr-sum').textContent = mode === 'm' ? `${year} ${races()[ri]}: Democrats carried ${rd} of the ${ms.length} precincts with votes, Republicans ${rr}.${shaded < NP ? ` ${shaded} of ${NP} precincts are shaded; the other ${NP - shaded} were renumbered or redrawn since ${year}.` : ''} Across the shaded precincts it was ${lb(mg(D, R))}.`
-        : `${year}: turnout across the ${shaded} shaded precincts was ${(d.reduce((a, r) => a + (r ? r[1] : 0), 0) / d.reduce((a, r) => a + (r ? r[0] : 0), 0) * 100).toFixed(1)}%.`;
-      $('#pr-key').innerHTML = (mode === 'm' ? [-80, -40, -10, 0, 10, 40, 80].map(m => `<span><i class="sw" style="background:${m ? tint(m) : 'color-mix(in oklab, var(--dem) 10%, var(--surface))'}"></i>${m ? (m > 0 ? 'D+' : 'R+') + Math.abs(m) + (Math.abs(m) === 80 ? ' or more' : '') : 'Even'}</span>`).join('') : [30, 50, 70, 90].map(t => `<span><i class="sw" style="background:${ttint(t)}"></i>${t}%</span>`).join('')) + (shaded < NP ? `<span><i class="sw" style="background:repeating-linear-gradient(45deg, var(--grid) 0 3px, color-mix(in oklab, var(--ink-3) 50%, var(--grid)) 3px 4.5px)"></i>Not shaded (lines changed)</span>` : '');
-      if (hot != null) showTip(hot.i, hot.x, hot.y); };
-    const raceOpts = () => { $('#pr-race').innerHTML = races().map((r, k) => `<option value="${k}"${k === ri ? ' selected' : ''}>${esc(r)}</option>`).join(''); };
-    $('#pr-yr').innerHTML = YRS.map(y => `<button type="button" aria-pressed="${y === year}" data-y="${y}">${y}</button>`).join('');
-    $('#pr-yr').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; year = +b.dataset.y; ri = 0; $('#pr-yr').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); raceOpts(); hot = null; tip.hidden = true; draw(); });
-    $('#pr-race').addEventListener('change', e => { ri = +e.target.value; draw(); });
-    $('#pr-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; $('#pr-mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
+    const key = () => { const sw = c => `<i class="sw" style="background:${c}"></i>`;
+      $('#pr-key').innerHTML = mode === 'm' ? [-60, -30, -10, 0, 10, 30, 60].map(m => `<span>${sw(m ? tint(m) : 'color-mix(in oklab, var(--dem) 10%, var(--surface))')}${m ? (m > 0 ? 'D+' : 'R+') + Math.abs(m) + (Math.abs(m) === 60 ? ' or more' : '') : 'Even'}</span>`).join('') + `<span>${sw(HATCH)}${lines === 'now' ? 'Lines changed, or too few votes' : 'Too few votes'}</span>`
+        : [20, 35, 50, 65, 80].map(t => `<span>${sw(ttint(t))}${t}%</span>`).join('') + `<span>${sw(HATCH)}${lines === 'now' ? 'Lines changed, or too few voters' : 'Too few voters'}</span>`; };
+    const draw = () => { paint(); const C = cur(), svg = host.querySelector('svg'); svg.querySelectorAll('.pm-p').forEach(e => { e.style.fill = fillOf(C, +e.dataset.i); });
+      const y = yr(); $('#pr-lab').textContent = `${y} · ${P.race[yi]}`;
+      const vals = C.d.filter(Boolean), shaded = vals.length, sc = lines === 'now' ? (shaded < NP ? `the ${N(shaded)} precincts that can be matched to today’s lines` : `today’s ${N(NP)} precincts`) : `the county’s ${N(C.ids.length)} precincts`;
+      if (mode === 'm') { const ms = vals.map(mgOf).filter(m => m != null), d = ms.filter(m => m > 0).length, r = ms.filter(m => m < 0).length; $('#pr-sum').textContent = `In ${y}, Democrats carried ${N(d)} of ${sc} and Republicans ${N(r)}.`; }
+      else { const ts = vals.map(toOf).filter(t => t != null).sort((a, b) => a - b), med = ts.length ? Math.round(ts[Math.floor(ts.length / 2)]) : null; $('#pr-sum').textContent = med == null ? '' : `In ${y}, turnout in the typical one of ${sc.replace(/^the (\d)/, 'the $1')} was ${med}% of registered voters; a quarter were below ${Math.round(ts[Math.floor(ts.length / 4)])}% and a quarter above ${Math.round(ts[Math.floor(ts.length * 3 / 4)])}%.`; }
+      const w = $('#pr-warn'); if (lines === 'now' && shaded < NP * .5) { w.hidden = false; w.innerHTML = `Dallas County has redrawn its precincts since ${y}, so only ${N(shaded)} of today’s ${N(NP)} can be matched to that election. <button type="button" id="pr-own" class="linkbtn" style="font:inherit;color:var(--link,inherit);text-decoration:underline;background:none;border:0;padding:0;cursor:pointer">Show ${y}’s own precincts</button> to see the whole county.`; $('#pr-own').addEventListener('click', () => setLines('own')); } else w.hidden = true;
+      key(); if (hot != null) showTip(hot.i, hot.x, hot.y); };
+    const setLines = l => { lines = l; $('#pr-lines').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.l === l)); curSet = null; draw(); };
     const at = ev => { const b = host.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
-    const setHot = (e, ev) => { svg.querySelectorAll('.pm-hot').forEach(x => x.classList.remove('pm-hot')); if (!e) { hot = null; tip.hidden = true; return; } e.classList.add('pm-hot'); e.parentNode.appendChild(e); const [x, y] = at(ev); hot = { i: +e.dataset.i, x, y }; showTip(hot.i, x, y); };
-    svg.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') setHot(ev.target.closest('.pm-p'), ev); });
-    svg.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') setHot(null); });
-    svg.addEventListener('click', ev => { const e = ev.target.closest('.pm-p'); setHot(e && (!hot || hot.i !== +e.dataset.i) ? e : null, ev); });
-    raceOpts(); draw();
+    const setHot = (e, ev) => { host.querySelectorAll('.pm-hot').forEach(x => x.classList.remove('pm-hot')); const tip = host.querySelector('.pm-tip'); if (!e) { hot = null; if (tip) tip.hidden = true; return; } e.classList.add('pm-hot'); e.parentNode.appendChild(e); const [x, y] = at(ev); hot = { i: +e.dataset.i, x, y }; showTip(hot.i, x, y); };
+    host.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') setHot(ev.target.closest('.pm-p'), ev); });
+    host.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') setHot(null); });
+    host.addEventListener('click', ev => { const e = ev.target.closest('.pm-p'); setHot(e && (!hot || hot.i !== +e.dataset.i) ? e : null, ev); });
+    const sl = $('#pr-yr'), play = $('#pr-play');
+    const stop = () => { clearInterval(timer); timer = null; play.textContent = '▶'; play.setAttribute('aria-label', 'Play through the years'); };
+    sl.addEventListener('input', () => { stop(); yi = +sl.value; draw(); });
+    play.addEventListener('click', () => { if (timer) return stop(); if (yi >= NY - 1) { yi = 0; sl.value = 0; draw(); } play.textContent = '❚❚'; play.setAttribute('aria-label', 'Pause');
+      timer = setInterval(() => { if (yi >= NY - 1) return stop(); yi++; sl.value = yi; draw(); }, 1100); });
+    $('#pr-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; $('#pr-mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
+    $('#pr-lines').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setLines(b.dataset.l); });
+    draw();
   }
 
   function county() {
@@ -289,12 +300,14 @@
     <section class="tx-sec"><div class="stats"><div><b class="${cls(m26)}">${lb(m26)}</b><span>Governor, 2026</span></div><div><b>${turn == null ? 'n/a' : turn.toFixed(1) + '%'}</b><span>of registered voters cast a ballot (Texas ${(S.cast / S.reg * 100).toFixed(1)}%)</span></div><div><b>${c.growth > 0 ? '+' : ''}${Math.round(c.growth)}%</b><span>population, 2000 to 2024</span></div></div></section>
     <section class="tx-sec"><h2>Where ${esc(c.name)} sits</h2><div class="tx-map" id="loc"></div></section>
     <section class="tx-sec"><h2>${esc(c.name)} and Texas, 1992 to 2026</h2><p class="sub">Margin in the top-of-ticket race each election. Up is more Democratic.</p><div id="lc"></div><div class="tx-key"><span><i></i>${esc(c.name)}</span><span><i class="t"></i>Texas</span></div><p class="note">President in presidential years, governor in the other midterms, U.S. Senate in 2006 and 2018. Hover or touch a year to see it.</p></section>
-    ${c.k === 'dallas' ? `<section class="tx-sec" id="pr-sec"><h2>Dallas County, precinct by precinct</h2>
-      <p class="sub">Every Dallas County precinct, colored by its vote in a statewide race. Pick a year and a race, switch to turnout, and tap a precinct for its numbers. Precincts are drawn on the 2026 lines.</p>
-      <div class="pm-ctl"><div class="seg" role="group" aria-label="Election" id="pr-yr"></div><select id="pr-race" aria-label="Race" style="font:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--surface);color:var(--ink)"></select>
-        <div class="seg" role="group" aria-label="Color by" id="pr-mode"><button type="button" aria-pressed="true" data-m="m">Margin</button><button type="button" aria-pressed="false" data-m="t">Turnout</button></div></div>
-      <p id="pr-sum" class="pm-sum"></p><div class="pm" id="pr"><p class="note">Loading the map…</p></div><div id="pr-key" class="pm-key"></div>
-      <p class="note">Dallas County reports results by sub-precinct (1004-01, 1004-02 and so on). Here they are added together by the first four characters of the precinct number. The 2026 map has 791 precincts, down from 885 in 2022 and 2024, so 2022 and 2024 are shaded only where a precinct kept its number and its outline; the rest are hatched. Margin is the Democrat minus the Republican as a share of the two. Turnout is ballots cast over registered voters. Sources: Dallas County Elections results files and Texas Legislative Council precinct maps.</p></section>` : ''}
+    ${c.k === 'dallas' ? `<section class="tx-sec" id="pr-sec"><h2>Dallas County, precinct by precinct, 2008 to 2026</h2>
+      <p class="sub">Dallas County’s precincts, colored by the top-of-ticket result in each November election, or by turnout. Drag the slider or press play, and tap a precinct for its history.</p>
+      <div class="pm-ctl"><div class="seg" role="group" aria-label="Color by" id="pr-mode"><button type="button" aria-pressed="true" data-m="m">Margin</button><button type="button" aria-pressed="false" data-m="t">Turnout</button></div>
+        <button type="button" id="pr-play" class="pm-play" aria-label="Play through the years">▶</button><input type="range" id="pr-yr" min="0" max="9" step="1" value="9" aria-label="Election"><b id="pr-lab" class="pm-lab"></b></div>
+      <div class="pm-ctl"><div class="seg" role="group" aria-label="Precinct lines" id="pr-lines"><button type="button" aria-pressed="true" data-l="now">Today’s lines</button><button type="button" aria-pressed="false" data-l="own">That year’s lines</button></div></div>
+      <p id="pr-sum" class="pm-sum"></p><p id="pr-warn" class="note" hidden></p>
+      <div class="pm" id="pr"><p class="note">Loading the map…</p></div><div id="pr-key" class="pm-key"></div>
+      <p class="note">The race shown is President in presidential years and governor in midterms, except 2018, which uses the U.S. Senate race. Results come from the county’s canvass by precinct; Dallas reports sub-precincts (1004-01, 1004-02), which are added together under the first four characters of the precinct number. <b>Today’s lines</b> draws the 2026 precincts. An older year is shaded on one of them only when that precinct kept its number and its outline, or when it is exactly several older precincts put together (their votes are added). Everything else is hatched, because Dallas has redrawn and renumbered its precincts since then (most of all after 2010) and there is no way to divide old votes onto new lines without the voter file. <b>That year’s lines</b> draws each election’s own precincts, so every precinct is shaded, but they can’t be followed from year to year. The county’s 2008 results use the 2010 precinct map, which has the same precinct numbers. Precincts with fewer than 30 votes are left blank. Sources: Dallas County Elections Department results files and Texas Legislative Council precinct maps.</p></section>` : ''}
     ${c.cross ? `<section class="tx-sec"><h2>The crossing</h2><ul class="kv"><li><span>First Democratic result</span><span>${c.cross.year}, ${lb(c.cross.margin)}</span></li>${c.cross.worst != null ? `<li><span>Worst margin since</span><span class="${cls(c.cross.worst)}">${lb(c.cross.worst)}</span></li>` : ''}<li><span>Back to Republican</span><span>${c.cross.back.length ? c.cross.back.join(', ') : 'Never'}</span></li></ul><p class="note">A county's first Democratic result is its margin the first time it voted Democratic in this record. Counties that were already Democratic in the 1990s don't get this box.</p></section>` : ''}
     <section class="tx-sec"><h2>Election by election</h2><p class="sub">The top races in every November election on record for ${esc(c.name)} County, starting with 2026. Tap a year to open or close it. Blue is the Democrat, red is the Republican, gray is everyone else.</p>
       <details class="tx-yr" open><summary><b>2026</b><span>${rr.length ? esc(RN[rr[0][0]]) + ' ' + lb(mg(rr[0][1][3], rr[0][1][1])) : ''}</span></summary><div class="sizebar">${rr.map(([r, v]) => bar(RN[r] || r, v)).join('')}</div>${xo}</details>
