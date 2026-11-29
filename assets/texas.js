@@ -223,6 +223,47 @@
     draw();
   }
 
+  async function precinctMap() {
+    const host = app.querySelector('#pr'); let P;
+    try { P = await (await fetch(ROOT + 'assets/dallas_precincts.json?v=1')).json(); } catch (e) { host.innerHTML = '<p class="note">The precinct map could not load.</p>'; return; }
+    if (!P.ids) return;
+    const $ = s => app.querySelector(s), NP = P.ids.length, YRS = Object.keys(P.years).map(Number).sort((a, b) => b - a);
+    let year = YRS[0], ri = 0, mode = 'm', hot = null;
+    const Yd = () => P.years[year], races = () => Yd().races;
+    const rv = (row, k) => row ? [row[2 + 3 * k], row[3 + 3 * k], row[4 + 3 * k]] : null;
+    const mgv = row => { if (!row) return null; const s = rv(row, ri), t = s[0] + s[1]; return t ? (s[1] - s[0]) / t * 100 : null; };
+    const tov = row => row && row[0] ? row[1] / row[0] * 100 : null;
+    const tint = m => `color-mix(in oklab, var(${m >= 0 ? '--dem' : '--rep'}) ${Math.round(10 + 90 * Math.min(1, Math.abs(m) / 80) ** .8)}%, var(--surface))`;
+    const ttint = t => `color-mix(in oklab, var(--ink-2) ${Math.round(6 + 84 * Math.max(0, Math.min(1, (t - 20) / 70)))}%, var(--surface))`;
+    host.innerHTML = `<svg viewBox="0 0 ${P.w} ${P.h}" role="img" aria-label="Map of Dallas County precincts"><defs><pattern id="pr-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45) scale(.9)"><rect width="8" height="8" fill="var(--grid)"/><line x1="0" y1="0" x2="0" y2="8" stroke="var(--ink-3)" stroke-width="1.6" opacity=".5"/></pattern></defs><g>${P.p.map((d, i) => `<path class="pm-p" data-i="${i}" d="${d}"/>`).join('')}</g></svg><div class="pm-tip" hidden></div>`;
+    const svg = host.querySelector('svg'), tip = host.querySelector('.pm-tip');
+    const fill = i => { const row = Yd().d[i]; if (!row) return 'url(#pr-hatch)'; if (mode === 'm') { const m = mgv(row); return m == null ? 'var(--grid)' : tint(m); } const t = tov(row); return t == null ? 'var(--grid)' : ttint(t); };
+    const showTip = (i, x, y) => { const row = Yd().d[i], st = Yd().st[i], id = P.ids[i]; let h = `<b>Precinct ${esc(id)}</b><br>`;
+      if (!row) h += `<small>${st === 2 ? `This precinct did not exist in ${year}.` : `Its lines changed after ${year}, so ${year} is not shaded here.`}</small>`;
+      else { const s = rv(row, ri), m = mgv(row), t = tov(row); h += `${year} ${esc(races()[ri])}: <b class="${m == null ? '' : cls(m)}">${m == null ? 'no votes' : lb(m)}</b><br><small>Democrat ${N(s[1])} · Republican ${N(s[0])}</small><br>${row[0] ? `${N(row[1])} of ${N(row[0])} registered voted (${t.toFixed(1)}%)` : 'no registered voters'}`; }
+      tip.innerHTML = h; tip.hidden = false; const box = host.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+      tip.style.left = Math.max(4, Math.min(box.width - tw - 4, x + 14)) + 'px'; tip.style.top = Math.max(4, y - th - 12 < 0 ? y + 16 : y - th - 12) + 'px'; };
+    const draw = () => {
+      svg.querySelectorAll('.pm-p').forEach(e => { e.style.fill = fill(+e.dataset.i); });
+      const d = Yd().d, ms = d.map(mgv).filter(x => x != null), shaded = d.filter(Boolean).length, rd = ms.filter(m => m > 0).length, rr = ms.filter(m => m < 0).length;
+      let R = 0, D = 0; d.forEach(row => { if (row) { const s = rv(row, ri); R += s[0]; D += s[1]; } });
+      $('#pr-sum').textContent = mode === 'm' ? `${year} ${races()[ri]}: Democrats carried ${rd} of the ${ms.length} precincts with votes, Republicans ${rr}.${shaded < NP ? ` ${shaded} of ${NP} precincts are shaded; the other ${NP - shaded} were renumbered or redrawn since ${year}.` : ''} Across the shaded precincts it was ${lb(mg(D, R))}.`
+        : `${year}: turnout across the ${shaded} shaded precincts was ${(d.reduce((a, r) => a + (r ? r[1] : 0), 0) / d.reduce((a, r) => a + (r ? r[0] : 0), 0) * 100).toFixed(1)}%.`;
+      $('#pr-key').innerHTML = (mode === 'm' ? [-80, -40, -10, 0, 10, 40, 80].map(m => `<span><i class="sw" style="background:${m ? tint(m) : 'color-mix(in oklab, var(--dem) 10%, var(--surface))'}"></i>${m ? (m > 0 ? 'D+' : 'R+') + Math.abs(m) + (Math.abs(m) === 80 ? ' or more' : '') : 'Even'}</span>`).join('') : [30, 50, 70, 90].map(t => `<span><i class="sw" style="background:${ttint(t)}"></i>${t}%</span>`).join('')) + (shaded < NP ? `<span><i class="sw" style="background:repeating-linear-gradient(45deg, var(--grid) 0 3px, color-mix(in oklab, var(--ink-3) 50%, var(--grid)) 3px 4.5px)"></i>Not shaded (lines changed)</span>` : '');
+      if (hot != null) showTip(hot.i, hot.x, hot.y); };
+    const raceOpts = () => { $('#pr-race').innerHTML = races().map((r, k) => `<option value="${k}"${k === ri ? ' selected' : ''}>${esc(r)}</option>`).join(''); };
+    $('#pr-yr').innerHTML = YRS.map(y => `<button type="button" aria-pressed="${y === year}" data-y="${y}">${y}</button>`).join('');
+    $('#pr-yr').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; year = +b.dataset.y; ri = 0; $('#pr-yr').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); raceOpts(); hot = null; tip.hidden = true; draw(); });
+    $('#pr-race').addEventListener('change', e => { ri = +e.target.value; draw(); });
+    $('#pr-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; $('#pr-mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
+    const at = ev => { const b = host.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
+    const setHot = (e, ev) => { svg.querySelectorAll('.pm-hot').forEach(x => x.classList.remove('pm-hot')); if (!e) { hot = null; tip.hidden = true; return; } e.classList.add('pm-hot'); e.parentNode.appendChild(e); const [x, y] = at(ev); hot = { i: +e.dataset.i, x, y }; showTip(hot.i, x, y); };
+    svg.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') setHot(ev.target.closest('.pm-p'), ev); });
+    svg.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') setHot(null); });
+    svg.addEventListener('click', ev => { const e = ev.target.closest('.pm-p'); setHot(e && (!hot || hot.i !== +e.dataset.i) ? e : null, ev); });
+    raceOpts(); draw();
+  }
+
   function county() {
     const c = D.county, S = D.state, i26 = years.length - 1;
     const m26 = c.m[i26], t26 = S.m[i26], diff = m26 - t26;
@@ -248,6 +289,12 @@
     <section class="tx-sec"><div class="stats"><div><b class="${cls(m26)}">${lb(m26)}</b><span>Governor, 2026</span></div><div><b>${turn == null ? 'n/a' : turn.toFixed(1) + '%'}</b><span>of registered voters cast a ballot (Texas ${(S.cast / S.reg * 100).toFixed(1)}%)</span></div><div><b>${c.growth > 0 ? '+' : ''}${Math.round(c.growth)}%</b><span>population, 2000 to 2024</span></div></div></section>
     <section class="tx-sec"><h2>Where ${esc(c.name)} sits</h2><div class="tx-map" id="loc"></div></section>
     <section class="tx-sec"><h2>${esc(c.name)} and Texas, 1992 to 2026</h2><p class="sub">Margin in the top-of-ticket race each election. Up is more Democratic.</p><div id="lc"></div><div class="tx-key"><span><i></i>${esc(c.name)}</span><span><i class="t"></i>Texas</span></div><p class="note">President in presidential years, governor in the other midterms, U.S. Senate in 2006 and 2018. Hover or touch a year to see it.</p></section>
+    ${c.k === 'dallas' ? `<section class="tx-sec" id="pr-sec"><h2>Dallas County, precinct by precinct</h2>
+      <p class="sub">Every Dallas County precinct, colored by its vote in a statewide race. Pick a year and a race, switch to turnout, and tap a precinct for its numbers. Precincts are drawn on the 2026 lines.</p>
+      <div class="pm-ctl"><div class="seg" role="group" aria-label="Election" id="pr-yr"></div><select id="pr-race" aria-label="Race" style="font:inherit;font-size:14px;padding:5px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--surface);color:var(--ink)"></select>
+        <div class="seg" role="group" aria-label="Color by" id="pr-mode"><button type="button" aria-pressed="true" data-m="m">Margin</button><button type="button" aria-pressed="false" data-m="t">Turnout</button></div></div>
+      <p id="pr-sum" class="pm-sum"></p><div class="pm" id="pr"><p class="note">Loading the map…</p></div><div id="pr-key" class="pm-key"></div>
+      <p class="note">Dallas County reports results by sub-precinct (1004-01, 1004-02 and so on). Here they are added together by the first four characters of the precinct number. The 2026 map has 791 precincts, down from 885 in 2022 and 2024, so 2022 and 2024 are shaded only where a precinct kept its number and its outline; the rest are hatched. Margin is the Democrat minus the Republican as a share of the two. Turnout is ballots cast over registered voters. Sources: Dallas County Elections results files and Texas Legislative Council precinct maps.</p></section>` : ''}
     ${c.cross ? `<section class="tx-sec"><h2>The crossing</h2><ul class="kv"><li><span>First Democratic result</span><span>${c.cross.year}, ${lb(c.cross.margin)}</span></li>${c.cross.worst != null ? `<li><span>Worst margin since</span><span class="${cls(c.cross.worst)}">${lb(c.cross.worst)}</span></li>` : ''}<li><span>Back to Republican</span><span>${c.cross.back.length ? c.cross.back.join(', ') : 'Never'}</span></li></ul><p class="note">A county's first Democratic result is its margin the first time it voted Democratic in this record. Counties that were already Democratic in the 1990s don't get this box.</p></section>` : ''}
     <section class="tx-sec"><h2>Election by election</h2><p class="sub">The top races in every November election on record for ${esc(c.name)} County, starting with 2026. Tap a year to open or close it. Blue is the Democrat, red is the Republican, gray is everyone else.</p>
       <details class="tx-yr" open><summary><b>2026</b><span>${rr.length ? esc(RN[rr[0][0]]) + ' ' + lb(mg(rr[0][1][3], rr[0][1][1])) : ''}</span></summary><div class="sizebar">${rr.map(([r, v]) => bar(RN[r] || r, v)).join('')}</div>${xo}</details>
@@ -257,6 +304,7 @@
     <section class="notes"><p><b>How to read this.</b> Margin is Democratic minus Republican, as a share of the two-party vote. Turnout is ballots cast divided by registered voters, from the Texas Secretary of State. Population is the 2000 Census and the 2024 estimate. The 2026 non-white share is an estimate. Races: Texas Secretary of State county results.</p></section>`;
     app.querySelector('#lc').appendChild(chart([{ name: 'Texas', v: S.m, cls: 'lt' }, { name: c.name, v: c.m, cls: 'ln' }], { label: `${c.name} County and Texas margin, 1992 to 2026`, races: RACES }));
     drawMap(app.querySelector('#loc'), 'county', c.k);
+    if (c.k === 'dallas') precinctMap();
   }
   D.page === 'home' ? home() : county();
 })();
