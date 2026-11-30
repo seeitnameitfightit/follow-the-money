@@ -265,7 +265,7 @@
       else { const ts = vals.map(toOf).filter(t => t != null).sort((a, b) => a - b), med = ts.length ? Math.round(ts[Math.floor(ts.length / 2)]) : null; $('#pr-sum').textContent = med == null ? `The county didn’t report registered voters by precinct in ${y}, so turnout can’t be shown.` : `In ${y}, turnout in the typical one of ${sc.replace(/^the (\d)/, 'the $1')} was ${med}% of registered voters; a quarter were below ${Math.round(ts[Math.floor(ts.length / 4)])}% and a quarter above ${Math.round(ts[Math.floor(ts.length * 3 / 4)])}%.`; }
       const w = $('#pr-warn'); if (lines === 'now' && shaded < NP * .5) { w.hidden = false; w.innerHTML = `${cfg.name} County has redrawn its precincts since ${y}, so only ${N(shaded)} of today’s ${N(NP)} can be matched to that election. <button type="button" id="pr-own" class="linkbtn" style="font:inherit;color:var(--link,inherit);text-decoration:underline;background:none;border:0;padding:0;cursor:pointer">Show ${y}’s own precincts</button> to see the whole county.`; $('#pr-own').addEventListener('click', () => setLines('own')); } else w.hidden = true;
       key(); if (hot != null) showTip(hot.i, hot.x, hot.y); };
-    const setLines = l => { lines = l; $('#pr-lines').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.l === l)); curSet = null; draw(); };
+    const setLines = l => { lines = l;  curSet = null; draw(); };
     const at = ev => { const b = host.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
     const setHot = (e, ev) => { host.querySelectorAll('.pm-hot').forEach(x => x.classList.remove('pm-hot')); const tip = host.querySelector('.pm-tip'); if (!e) { hot = null; if (tip) tip.hidden = true; return; } e.classList.add('pm-hot'); e.parentNode.appendChild(e); const [x, y] = at(ev); hot = { i: +e.dataset.i, x, y }; showTip(hot.i, x, y); };
     host.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') setHot(ev.target.closest('.pm-p'), ev); });
@@ -277,7 +277,7 @@
     play.addEventListener('click', () => { if (timer) return stop(); if (yi >= NY - 1) { yi = 0; sl.value = 0; draw(); } play.textContent = '❚❚'; play.setAttribute('aria-label', 'Pause');
       timer = setInterval(() => { if (yi >= NY - 1) return stop(); yi++; sl.value = yi; draw(); }, 1100); });
     $('#pr-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.m; $('#pr-mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); });
-    $('#pr-lines').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setLines(b.dataset.l); });
+    
     draw();
   }
 
@@ -310,7 +310,7 @@
       <p class="sub">${PM[c.k].name} County’s precincts, colored by the top-of-ticket result in each November election, or by turnout. Drag the slider or press play, and tap a precinct for its history.</p>
       <div class="pm-ctl"><div class="seg" role="group" aria-label="Color by" id="pr-mode"><button type="button" aria-pressed="true" data-m="m">Margin</button><button type="button" aria-pressed="false" data-m="t">Turnout</button></div>
         <button type="button" id="pr-play" class="pm-play" aria-label="Play through the years">▶</button><input type="range" id="pr-yr" min="0" max="9" step="1" value="9" aria-label="Election"><b id="pr-lab" class="pm-lab"></b></div>
-      <div class="pm-ctl" hidden><div class="seg" role="group" aria-label="Precinct lines" id="pr-lines"><button type="button" aria-pressed="true" data-l="now">Today’s lines</button><button type="button" aria-pressed="false" data-l="own">That year’s lines</button></div></div>
+      
       <p id="pr-sum" class="pm-sum"></p><p id="pr-warn" class="note" hidden></p>
       <div class="pm" id="pr"><p class="note">Loading the map…</p></div><div id="pr-key" class="pm-key"></div>
       <p class="note">${PM[c.k].note}</p></section>` : ''}
