@@ -31,6 +31,7 @@
     const yr = s => (s.date || '').slice(-4);
     const lastRace = s => {
       if (s.notfiled) return '<span class="muted">Not on the county ballot last time (usually unopposed)</span>';
+      if (s.cancelled) return `Unopposed (${yr(s)}): the city cancelled the election`;
       if (s.note) return esc(s.note);
       const by = s.margin ? `, by ${fmtN(s.margin)} vote${s.margin === 1 ? '' : 's'}` : '';
       if (s.runoff) { const m = +(s.date || '').split('/')[0]; return `Won the ${m ? MONTHS[m - 1] + ' ' : ''}${yr(s)} runoff with ${pc1(s.pct)}${by}`; }
