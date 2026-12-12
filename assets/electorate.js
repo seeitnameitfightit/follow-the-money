@@ -542,7 +542,7 @@
     const svg = $('#pm svg'), tip = $('#pm .pm-tip');
     // zoom to the area
     let vb = [0, 0, P.w, P.h];
-    if (!isCounty) { const b = $('.pm-fg', svg).getBBox(), pad = Math.max(b.width, b.height) * .08 + 40, w = Math.max(b.width + 2 * pad, 500), h = Math.max(b.height + 2 * pad, 500);
+    if (!isCounty) { const b = $('.pm-fg', svg).getBBox(), pad = Math.max(b.width, b.height) * .08 + 40, w = Math.max(b.width + 2 * pad, 500, isPct ? P.w * .42 : 0), h = Math.max(b.height + 2 * pad, 500, isPct ? P.w * .42 : 0);      // one precinct: zoom out far enough to see where it sits in the county
       const cl = (v, sz, mx) => sz >= mx ? (mx - sz) / 2 : Math.max(0, Math.min(mx - sz, v));      // keep the view inside the county
       vb = [cl(b.x + b.width / 2 - w / 2, w, P.w), cl(b.y + b.height / 2 - h / 2, h, P.h), w, h]; svg.setAttribute('viewBox', vb.join(' ')); }
     // city labels, sized to the view
