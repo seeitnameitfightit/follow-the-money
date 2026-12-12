@@ -22,6 +22,7 @@
   const el = $('#electorate-data'); if (!el) return;
   const D = JSON.parse(el.textContent), M = D.meta, E = M.elections, G = D.geo, CTY = D.county || null;
   const isCounty = G.slug === 'tarrant', up = isCounty ? '../' : '../../';
+  const isPct = G.dim === 'pct';        // one voting precinct: its own page
   setTimeout(() => { const app = $('#app'); if (app && !app.querySelector('.brand')) app.insertAdjacentHTML('afterbegin', `<a class="brand" href="https://seeitnameitfightit.com" target="_blank" rel="noopener"><img src="${LOGO}" alt="See It. Name It. Fight It." width="64" height="52"></a>`); }, 0);
 
   const T = G.turnout, g22 = T.g22, g24 = T.g24, p26 = T.p26;
@@ -41,7 +42,7 @@
   const hs = two(SEAT26), hc = two(CJ);
   if (hs || hc) {
     h1 = hs ? `${lnm(hs.w[0])} won ${where} by ${hs.m.toFixed(1)} points in 2026` : `${lnm(hc.w[0])} carried ${where} by ${hc.m.toFixed(1)} points in the 2026 County Judge race`;
-    dek = S6 ? `<b class="num">${fmtN(S6.voted)}</b> voters ${isCounty ? 'in the county' : 'here'} cast ballots in the Nov 2026 general election, ${pc(S6.voted, S6.reg)} of registered voters${!isCounty && CS6 && CS6.reg ? ` (countywide: ${pc(CS6.voted, CS6.reg)})` : ''}.` : '';
+    dek = S6 ? `<b class="num">${fmtN(S6.voted)}</b> voters ${isCounty ? 'in the county' : 'here'} cast ballots in the Nov 2026 general election, ${pc(S6.voted, S6.reg)} of registered voters${!isCounty && CS6 && CS6.reg ? ` (countywide: ${pc(CS6.voted, CS6.reg)})` : ''}.` : (isPct && R26 && R26.ballots && R26.registered ? `<b class="num">${fmtN(R26.ballots)}</b> voters here cast ballots in the Nov 2026 general election, ${pc(R26.ballots, R26.registered)} of registered voters${CS6 && CS6.reg ? ` (countywide: ${pc(CS6.voted, CS6.reg)})` : ''}.` : '');
     if (hs && hc) dek += ` In the County Judge race, ${lnm(hc.w[0])} carried ${isCounty ? 'the county' : 'it'} by ${hc.m.toFixed(1)} points.`;
     if (P24 && hc) dek += ` In 2024, ${lnm(P24.w[0])} carried ${isCounty ? 'the county' : 'it'} by ${P24.m.toFixed(1)} points for president.`;
   } else {
@@ -56,7 +57,7 @@
   const CV = k => { const r = (G.results || []).find(x => x.key === k); return r && r.registered && r.ballots ? { voted: r.ballots, elig: r.registered } : null; };
   const tiles = [
     tile(fmtK(G.reg), 'active registered voters'),
-    ...(G.so_far && G.so_far.through >= '2026-11-03' ? [tile(pc(G.so_far.voted, G.so_far.reg), 'voted in Nov 2026')] : []),
+    ...(G.so_far && G.so_far.through >= '2026-11-03' ? [tile(pc(G.so_far.voted, G.so_far.reg), 'voted in Nov 2026')] : isPct && R26 && R26.ballots && R26.registered ? [tile(pc(R26.ballots, R26.registered), 'voted in Nov 2026')] : []),
     tile((t => pc(t.voted, t.elig))(CV('g22') || g22), 'voted in the Nov 2022 midterm'),
     tile((t => pc(t.voted, t.elig))(CV('g24') || g24), 'voted in the Nov 2024 presidential'),
     tile(fmtK(n0(G.inactive)), 'on the suspense list, not counted here'),
@@ -366,25 +367,29 @@
       <p class="note">${isCounty ? 'Countywide figures are the county’s official canvass totals.' : 'County precinct results for each election, added up within today’s lines.'} From 2010 on, each year’s precinct map (Texas Legislative Council) is laid over today’s, and each old precinct’s votes are divided among today’s precincts by where its voters live now. For 2010–2014, only voters already registered by that election count, so newer subdivisions don’t get too much weight. No precinct maps exist for 2000–2008, so those years are matched to the 2010 precincts by the last three digits of the precinct number and then carried forward on the 2010 map. That makes them rougher in fast-growing areas.</p>${MARK}</section>`;
   })();
   // ---------- precinct map: today's precincts, each November since 2000 (assets/precinct_map.json, built by build_electorate.precinct_map)
-  const mapHtml = isCounty || G.map ? `<section aria-labelledby="pm-h"><h2 id="pm-h">${isCounty ? 'Precinct by precinct, 2000 to 2026' : `${esc(Where)}, precinct by precinct, 2000 to 2026`}</h2>
-    <p class="sub">Today’s precincts, colored by the top-of-ticket result in each November election, or by turnout. Drag the slider or press play, and tap a precinct for its history.${isCounty ? '' : ` The outlined precincts make up ${esc(where)}; the faded ones around it are mostly or entirely outside it.`}</p>
+  const mapHtml = isCounty || G.map ? `<section aria-labelledby="pm-h"><h2 id="pm-h">${isCounty ? 'Precinct by precinct, 2000 to 2026' : isPct ? 'Where it is, 2000 to 2026' : `${esc(Where)}, precinct by precinct, 2000 to 2026`}</h2>
+    <p class="sub">Today’s precincts, colored by the top-of-ticket result in each November election, or by turnout. Drag the slider or press play, and tap a precinct for its history.${isCounty ? '' : isPct ? ' This precinct is outlined; the faded ones around it are its neighbors.' : ` The outlined precincts make up ${esc(where)}; the faded ones around it are mostly or entirely outside it.`}</p>
     <div class="pm-ctl"><div class="seg" role="group" aria-label="Color by" id="pm-mode"><button type="button" aria-pressed="true" data-m="m">Margin</button><button type="button" aria-pressed="false" data-m="t">Turnout</button></div>
       <button type="button" id="pm-play" class="pm-play" aria-label="Play through the years">▶</button><input type="range" id="pm-yr" min="0" max="13" step="1" value="13" aria-label="Election"><b id="pm-lab" class="pm-lab"></b></div>
     <p id="pm-sum" class="pm-sum"></p>
     <div class="pm" id="pm"><p class="note">Loading the map…</p></div><div id="pm-key" class="pm-key"></div>
     <p class="note">The race shown is President in presidential years and governor in midterms, except 2006 and 2018, which use the U.S. Senate race (a four-way governor’s race in 2006, a weak Democratic nominee for governor in 2018). Each election’s precinct results are divided onto today’s precincts by where voters live (precinct maps from the Texas Legislative Council, 2010 on; 2000–2008 are matched to the 2010 precincts by number), so small precincts in the older years are estimates. Precincts with fewer than 30 votes are left blank.</p>${MARK}</section>` : '';
-  const wheelHtml = isCounty || G.map ? `<section aria-labelledby="wh-h" id="wh-sec"><h2 id="wh-h">Did the redder precincts stay home?</h2><div id="wh"><p class="note">Loading…</p></div></section>` : '';
+  const wheelHtml = isCounty || (G.map && !isPct) ? `<section aria-labelledby="wh-h" id="wh-sec"><h2 id="wh-h">Did the redder precincts stay home?</h2><div id="wh"><p class="note">Loading…</p></div></section>` : '';
+  const whereHtml = isPct && D.where && D.where.length ? `<section aria-labelledby="wr-h"><h2 id="wr-h">Where this precinct sits</h2><p class="sub">The districts this precinct belongs to. Where a precinct is split between districts, the share is of its registered voters.</p><ul class="kv">${D.where.map(([lab, items]) => `<li><span>${esc(lab)}</span><span>${items.map(([nm, sl, sh]) => `${sl ? `<a href="../${sl}/index.html">${esc(nm)}</a>` : esc(nm)}${sh < 95 ? ` <small>(${sh}%)</small>` : ''}`).join(', ')}</span></li>`).join('')}</ul></section>` : '';
+  const ppHtml = !isCounty && !isPct && G.map && G.map.in.length + G.map.part.length >= 2 ? `<section aria-labelledby="pp-h" id="pp-sec"><h2 id="pp-h">How each precinct has moved</h2><div id="pp"><p class="note">Loading…</p></div></section>` : '';
   const topResults = seatHtml + G26.map(genHtml).join('') + trendHtml + mapHtml + wheelHtml;          // the 2026 results: near the top of the page
   const resultsHtml = primaryHtml + GEN.filter(rs => rs.key !== 'g26').map(genHtml).join('');
 
   const app = $('#app');
   app.insertAdjacentHTML('beforeend', `${crumb}
-  <header><div class="eyebrow"><span>The Electorate</span><span>${esc(isCounty ? 'Countywide' : G.group)}</span></div>
+  <header><div class="eyebrow"><span>The Electorate</span><span>${esc(isCounty ? 'Countywide' : isPct && D.place ? 'Precinct · ' + D.place : G.group)}</span></div>
     <h1>${esc(h1)}</h1><p class="dek">${dek}</p>
     <div class="asof">Tarrant County voter file, ${dlabel(M.file_date)} · ${fmtN(M.rows)} registration records</div></header>
   <section aria-label="Key numbers"><div class="stats">${tiles}</div></section>
   ${partialNote}
+  ${whereHtml}
   ${topResults}
+  ${ppHtml}
   ${sofarHtml}
   ${isCounty ? '<div id="tt-mount"></div>' : ''}
   ${raceCards ? `<section aria-labelledby="ra-h"><h2 id="ra-h">On the ballot here</h2><p class="sub">${isCounty ? 'Countywide races' : 'Races'} tracked on Follow the Money${G.partial ? '' : ', with each campaign’s cash on hand divided by the number of registered voters'}.</p><ul class="hits">${raceCards}</ul></section>` : ''}
@@ -408,10 +413,10 @@
     <label class="srch"><span>Filter</span><input id="fx" type="search" placeholder="District number, city or school district" autocomplete="off"></label><div id="xo"></div>
     <p class="note">“Neither → D” estimates the share of voters with no party primary since 2022 who voted Democratic for County Judge, assuming 99% of Democratic-primary voters and 95% of Republican-primary voters stayed with their party. All figures are estimates from totals: ballots are secret, areas with split precincts are close estimates, and the Neither estimate is less reliable where few voters have no primary history.</p></section>` : ''}
   ${D.directory && D.directory.some(g => g.items.some(x => x.tr)) ? `<section aria-labelledby="tt-h"><h2 id="tt-h">How each district has moved since 2000</h2>
-    <p class="sub">The two-party margin in each November top-of-ticket race, added up within today’s lines, and how far each area moved. Midterms use the governor’s race, except 2006 (a four-way governor’s race) and 2018 (a weak Democratic nominee for governor), which use the U.S. Senate race.</p>
+    <p class="sub">The two-party margin in each November top-of-ticket race, added up within today’s lines, and how far each area moved. Midterms use the governor’s race, except 2006 (a four-way governor’s race) and 2018 (a weak Democratic nominee for governor), which use the U.S. Senate race. Open a row with ▸ to see its precincts, each with its own page.</p>
     <div class="seg" id="ttv" role="group" aria-label="Which elections" style="margin:8px 0"><button type="button" data-v="ten" aria-pressed="true">Last ten years</button><button type="button" data-v="pres" aria-pressed="false">Presidential, 2000–2024</button><button type="button" data-v="mid" aria-pressed="false">Midterms, 2002–2026</button></div>
     <label class="srch"><span>Filter</span><input id="ftt" type="search" placeholder="District number, city or school district" autocomplete="off"></label><div id="ttab"></div>
-    <p class="note">From 2010 on, each year’s precinct map is laid over today’s, and each old precinct’s votes are divided by where its voters live now. 2000–2008 have no precinct maps, so they are matched to 2010 precincts by the last three digits of the precinct number: treat those columns as rough for fast-growing areas. Countywide rows are the official canvass totals.</p></section>` : ''}
+    <p class="note">From 2010 on, each year’s precinct map is laid over today’s, and each old precinct’s votes are divided by where its voters live now. 2000–2008 have no precinct maps, so they are matched to 2010 precincts by the last three digits of the precinct number: treat those columns as rough for fast-growing areas. Countywide rows are the official canvass totals. Precincts with fewer than 100 registered voters are left out of the precinct lists.</p></section>` : ''}
   ${D.directory && !(D.directory && D.directory.some(g => g.items.some(x => x.xo))) ? `<section aria-labelledby="dir-h"><h2 id="dir-h">Every district, side by side</h2><p class="sub">Pick a district for its full profile. Turnout is the share of today’s registered voters who were on the rolls for that election and voted${D.directory.some(g => g.items.some(x => x.g26)) ? '; Nov ’26 is from the county’s early, mail and Election Day voter lists, as a share of active voters plus anyone who voted' : ''}.</p>
     <label class="srch"><span>Filter</span><input id="f" type="search" placeholder="District number, city or school district" autocomplete="off"></label><div id="dir"></div></section>` : ''}
   <footer><b>How these numbers work</b><ul>
@@ -563,9 +568,9 @@
       $('#pm-lab').textContent = `${y} · ${race}`;      // 2026 is marked unofficial in the note below
       const vals = [...inn].map(p => P.v[p] && P.v[p][yi]).filter(Boolean), sc = isCounty ? 'today’s precincts' : `the precincts in ${where}`;
       if (mode === 'm') { const d = vals.filter(v => v[0] != null && v[0] > 0).length, r = vals.filter(v => v[0] != null && v[0] < 0).length;
-        $('#pm-sum').textContent = `In ${y}, ${fmtN(d)} of ${sc} voted Democratic and ${fmtN(r)} voted Republican.`; }
+        $('#pm-sum').textContent = isPct ? (d || r ? `In ${y}, this precinct voted ${d ? 'Democratic' : 'Republican'}${vals[0] && vals[0][0] != null ? ', by ' + Math.abs(vals[0][0]).toFixed(1) + ' points' : ''}.` : `In ${y}, too few votes to color this precinct.`) : `In ${y}, ${fmtN(d)} of ${sc} voted Democratic and ${fmtN(r)} voted Republican.`; }
       else { const ts = vals.map(v => v[1]).filter(t => t != null).sort((a, b) => a - b), med = ts.length ? ts[Math.floor(ts.length / 2)] : null;
-        $('#pm-sum').textContent = med == null ? '' : `In ${y}, turnout in the typical one of ${sc} was ${med}% of registered voters; a quarter were below ${ts[Math.floor(ts.length / 4)]}% and a quarter above ${ts[Math.floor(ts.length * 3 / 4)]}%.`; }
+        $('#pm-sum').textContent = med == null ? '' : isPct ? `In ${y}, turnout here was ${med}% of registered voters.` : `In ${y}, turnout in the typical one of ${sc} was ${med}% of registered voters; a quarter were below ${ts[Math.floor(ts.length / 4)]}% and a quarter above ${ts[Math.floor(ts.length * 3 / 4)]}%.`; }
       if (hot) showTip(hot.p, hot.x, hot.y); };
     const spark = p => { const v = P.v[p] || [], W = 220, H = 56, ms = v.map(x => x && x[0]), top = Math.max(20, ...ms.filter(m => m != null).map(Math.abs)), X = i => 6 + i / (NY - 1) * (W - 12), Y = m => 4 + (top - m) / (2 * top) * (H - 8);
       let d = '', pen = false; ms.forEach((m, i) => { if (m == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(m).toFixed(1)}`; pen = true; });
@@ -657,18 +662,39 @@
       mid: [['Governor 2002', 'g02'], ['U.S. Senate 2006', 'g06'], ['Governor 2010', 'g10'], ['Governor 2014', 'g14'], ['U.S. Senate 2018', 'g18'], ['Governor 2022', 'g22'], ['Governor 2026', 'g26'], ['Shift, 2002 to 2026', 'g02', 'g26'], ['Shift, 2018 to 2026', 'g18', 'g26']] };
     let view = 'ten';
     const head = () => `<thead><tr><th>District</th>${VIEWS[view].map(c => `<th class="r" ${TH}>${c[0]}</th>`).join('')}</tr></thead>`;
-    const row = (name, href, partial, t, q) => `<tr${q ? ` data-q="${esc(q.toLowerCase())}"` : ''}><td style="white-space:nowrap">${href ? `<a href="${href}">${esc(name)}</a>` : `<b>${esc(name)}</b>`}${partial ? ' <small class="pt">Tarrant part</small>' : ''}</td>${VIEWS[view].map(c => `<td class="r num">${c[2] ? SH(t[c[1]], t[c[2]]) : M(t[c[1]])}</td>`).join('')}</tr>`;
+    let PC = null; const openPx = new Set();
+    const cellsOf = tt => VIEWS[view].map(c => `<td class="r num">${c[2] ? SH(tt[c[1]], tt[c[2]]) : M(tt[c[1]])}</td>`).join('');
+    const row = (name, href, partial, t, q, slug) => { const ids = slug && PC && PC.a[slug] && PC.a[slug][0].length + PC.a[slug][1].length ? PC.a[slug] : null, open = ids && openPx.has(slug);
+      const tg = ids ? `<button type="button" class="pxb" data-s="${slug}" aria-expanded="${open ? 'true' : 'false'}" aria-label="Show the precincts in ${esc(name)}" title="Show the precincts">${open ? '▾' : '▸'}</button>` : '';
+      return `<tr${q ? ` data-q="${esc(q.toLowerCase())}"` : ''}${slug ? ` data-s="${slug}"` : ''}><td style="white-space:nowrap">${tg}${href ? `<a href="${href}">${esc(name)}</a>` : `<b>${esc(name)}</b>`}${partial ? ' <small class="pt">Tarrant part</small>' : ''}</td>${cellsOf(t)}</tr>` +
+        (ids ? [...ids[0], ...ids[1]].map((p, i) => { const pp = PC.p[p]; if (!pp) return ''; return `<tr class="pxr" data-ps="${slug}"${open ? '' : ' hidden'}><td style="white-space:nowrap;padding-left:30px"><a href="precinct-${p}/index.html">Precinct ${p}</a>${i >= ids[0].length ? ' <small class="pt">partly</small>' : ''} <small style="color:var(--ink-3)">${fmtS(pp.n)} voters${pp.c ? ' · ' + esc(pp.c) : ''}</small></td>${cellsOf(pp.t)}</tr>`; }).join('') : ''); };
+    const syncPx = () => document.querySelectorAll('#ttab tr.pxr').forEach(r => { const par = document.querySelector(`#ttab tr[data-s="${r.dataset.ps}"]`); r.hidden = !openPx.has(r.dataset.ps) || !par || par.hidden; });
     const draw = () => { const open = [...document.querySelectorAll('#ttab .tt-g')].map(g => g.open);
     $('#ttab').innerHTML = (D.tr_county ? `<div style="overflow-x:auto"><table class="ntab" style="white-space:nowrap">${head()}<tbody>${row('Tarrant County', '', false, D.tr_county)}</tbody></table></div>` : '') +
-      D.directory.filter(g => g.items.some(x => x.tr)).map((g, i) => `<details class="tt-g"${(open.length ? open[i] : i < 1) ? ' open' : ''} style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">${esc(g.label)}</summary><div style="overflow-x:auto"><table class="ntab" style="white-space:nowrap">${head()}<tbody>${g.items.filter(x => x.tr).map(x => row(x.name, x.slug + '/index.html', x.partial, x.tr, x.name + ' ' + g.label)).join('')}</tbody></table></div></details>`).join('');
+      D.directory.filter(g => g.items.some(x => x.tr)).map((g, i) => `<details class="tt-g"${(open.length ? open[i] : i < 1) ? ' open' : ''} style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">${esc(g.label)}</summary><div style="overflow-x:auto"><table class="ntab" style="white-space:nowrap">${head()}<tbody>${g.items.filter(x => x.tr).map(x => row(x.name, x.slug + '/index.html', x.partial, x.tr, x.name + ' ' + g.label, x.slug)).join('')}</tbody></table></div></details>`).join('');
       ft.dispatchEvent(new Event('input')); };
     const ft = $('#ftt');
     document.querySelectorAll('#ttv button').forEach(b => b.addEventListener('click', () => { view = b.dataset.v; document.querySelectorAll('#ttv button').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); }));
     ft.addEventListener('input', () => { const v = ft.value.trim().toLowerCase();
       document.querySelectorAll('#ttab tr[data-q]').forEach(r => { r.hidden = !!v && !r.dataset.q.includes(v); });
-      document.querySelectorAll('#ttab .tt-g').forEach(g => { const any = g.querySelector('tr[data-q]:not([hidden])'); g.hidden = !any; if (v && any) g.open = true; }); });
+      document.querySelectorAll('#ttab .tt-g').forEach(g => { const any = g.querySelector('tr[data-q]:not([hidden])'); g.hidden = !any; if (v && any) g.open = true; }); syncPx(); });
+    $('#ttab').addEventListener('click', e => { const b = e.target.closest('.pxb'); if (!b) return; const sl = b.dataset.s; if (openPx.has(sl)) openPx.delete(sl); else openPx.add(sl); b.setAttribute('aria-expanded', openPx.has(sl)); b.textContent = openPx.has(sl) ? '▾' : '▸'; syncPx(); });
     draw();
+    fetch(up + 'assets/precincts.json').then(r => r.json()).then(j => { PC = j; draw(); }).catch(() => {});
   }
+  // ---------- precincts in this area (area pages): the same margins, one row per precinct, each linking to its own page
+  if ($('#pp')) (async () => {
+    let PC; try { PC = await (await fetch(up + 'assets/precincts.json')).json(); } catch (e) { $('#pp-sec').hidden = true; return; }
+    const ids = PC.a[G.slug]; if (!ids || ids[0].length + ids[1].length < 2) { $('#pp-sec').hidden = true; return; }
+    const M = v => v == null ? '—' : `<span style="color:${v >= 0 ? 'var(--dem)' : 'var(--rep)'}">${v >= 0 ? 'D' : 'R'}+${Math.abs(v).toFixed(1)}</span>`;
+    const SH = (a, b) => a == null || b == null ? '—' : `<b style="color:${b - a >= 0 ? 'var(--dem)' : 'var(--rep)'}">${b - a >= 0 ? 'D' : 'R'}+${Math.abs(b - a).toFixed(1)}</b>`;
+    const TH = 'style="white-space:normal;overflow-wrap:normal;word-break:keep-all;vertical-align:bottom;max-width:6em"';
+    const COLS = [['President 2016', 'p16'], ['U.S. Senate 2018', 'g18'], ['President 2020', 'p20'], ['Governor 2022', 'g22'], ['President 2024', 'p24'], ['Governor 2026', 'g26'], ['Midterm shift', 'g18', 'g26'], ['Presidential shift', 'p16', 'p24']];
+    const list = [...ids[0].map(p => [p, false]), ...ids[1].map(p => [p, true])].filter(([p]) => PC.p[p]).sort((a, b) => a[0] - b[0]);
+    $('#pp').innerHTML = `<p class="sub">The two-party margin in each November top-of-ticket race, one precinct at a time. Open a precinct for its own page.${ids[1].length ? ' “Partly” marks precincts split between this area and another.' : ''}</p>
+      <details class="tt-g"><summary style="cursor:pointer;font-weight:600">${list.length} precincts</summary><div style="overflow-x:auto"><table class="ntab" style="white-space:nowrap"><thead><tr><th>Precinct</th><th class="r" ${TH}>Registered voters</th>${COLS.map(c => `<th class="r" ${TH}>${c[0]}</th>`).join('')}</tr></thead><tbody>${list.map(([p, part]) => { const pp = PC.p[p]; return `<tr><td style="white-space:nowrap"><a href="../precinct-${p}/index.html">Precinct ${p}</a>${part ? ' <small class="pt">partly</small>' : ''}</td><td class="r num">${fmtS(pp.n)}</td>${COLS.map(c => `<td class="r num">${c[2] ? SH(pp.t[c[1]], pp.t[c[2]]) : M(pp.t[c[1]])}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div></details>
+      <p class="note">Margins are Democrat minus Republican as a share of the two. Each election’s precinct results are laid onto today’s precincts by where voters live, so older years are estimates. Precincts with fewer than 100 registered voters are left out.</p>`;
+  })();
   // ---------- crossover table (countywide page)
   if (D.directory && $('#xo')) {
     const M = v => v == null ? '—' : `<span style="color:${v >= 0 ? 'var(--dem)' : 'var(--rep)'}">${v >= 0 ? 'D' : 'R'}+${Math.abs(v).toFixed(1)}</span>`;
