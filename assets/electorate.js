@@ -317,6 +317,7 @@
   })();
   // ticket-splitting: how far the U.S. Senate Democrat ran ahead of (or behind) the County Judge Democrat here
   const splitGap = (rs, cr) => {
+    if (isPct) return '';      // a single precinct is too small for this comparison to mean much
     const pk = (R_, nm) => { const c = R_ && R_.contests.find(z => z.contest === nm); if (!c) return null; const d = c.cands.find(x => x[1] === 'DEM'), r = c.cands.find(x => x[1] === 'REP'); return d && r ? { d, r, m: (d[2] - r[2]) / ((d[2] + r[2]) || 1) * 100 } : null; };
     const cj = pk(rs, 'County Judge'), se = pk(rs, 'U.S. Senate'); if (!cj || !se) return '';
     const g = se.m - cj.m, ccj = pk(cr, 'County Judge'), cse = pk(cr, 'U.S. Senate'), cg = ccj && cse ? cse.m - ccj.m : null;
