@@ -174,7 +174,7 @@
   <section aria-labelledby="mail-h"><h2 id="mail-h">Mail ballots</h2><p class="sub" id="mail-sub"></p><ul class="kv" id="mail"></ul></section>
   <section aria-labelledby="who-h" id="who-sec" hidden><h2 id="who-h"></h2><p class="sub" id="who-sub"></p>
     <div class="two" id="who-two"><div class="panel"><h3>Their voting history</h3><ul class="kv" id="who-kv"></ul><p class="note">Age, sex and race are in the day-by-day table below.</p></div>
-    <div class="panel"><h3>By commissioner precinct</h3><table class="ntab" id="who-comm"></table><p class="note">District pages show 2026 turnout for every precinct, district, city and school district. <a href="../electorate/index.html">The Electorate ›</a></p></div></div>
+    <div class="panel"><h3>By commissioner precinct</h3><table class="ntab" id="who-comm"></table><p class="note">District pages show 2026 turnout for every precinct, district, city and school district. <a href="../numbers/index.html">Tarrant by the numbers ›</a></p></div></div>
     <div id="bloc-wrap" hidden><h3 style="margin:22px 0 4px">By voting history, 2018 to 2026</h3>
     <p class="note" style="margin-top:0">Each registered voter falls in one group, from the March primaries of 2018, 2020, 2022, 2024 and 2026 and the November generals of 2018, 2020, 2022 and 2024. “Of voters” and “Of registered” show each group’s share of those who voted and of all registered voters; “Turnout” is the share of the group that voted.</p>
     <div id="bloc-pies" style="display:flex;flex-wrap:wrap;gap:12px 36px;align-items:center;margin:10px 0 14px"></div>
@@ -210,7 +210,7 @@
     <li>“Who has voted” uses the county’s voter-level lists of returned mail ballots and early voters, matched by state voter ID to the voter file, with each voter counted once. Only totals are published. A primary vote shows which ballot a voter chose in a primary, not how they will vote in November.</li>
     ${C.who && C.who.all && C.who.all.race ? '<li>Race and ethnicity are estimates, not counts: each voter’s chances come from Census surname and first-name data and their Census block, adjusted so each tract matches its citizen voting-age makeup in the American Community Survey, then added up. Only totals are published.</li>' : ''}
     <li>Early voting ran 12 days each year, Monday through the Friday before Election Day, including one Sunday. 2026: Oct 19–30.</li>
-  </ul>${MODE === 'county' ? '</details>' : `<a href="https://seeitnameitfightit.com" target="_blank" rel="noopener">${esc(M.org)}</a> · <a href="../index.html">Follow the Money</a> · <a href="../electorate/index.html">The Electorate</a></footer>`}`}`);
+  </ul>${MODE === 'county' ? '</details>' : `<a href="https://seeitnameitfightit.com" target="_blank" rel="noopener">${esc(M.org)}</a> · <a href="../index.html">Follow the Money</a> · <a href="../numbers/index.html">Tarrant by the numbers</a></footer>`}`}`);
 
   // ---------- section order (reads as a story): scorecard, build-up, each day, who has voted, Texas, day-by-day table,
   // Texas what-if (Ryan Data), sites, mail, past finishes. Sections are moved after they are written, so each keeps its own markup above.
@@ -1152,7 +1152,7 @@
       kinds.map(k => `<li><span>${k === 'mail' ? 'Mail ballots' : k === 'election day' ? 'Election Day in person' : 'Early in person'}</span><span>${fmtN(W.rosters[k].voters)}</span></li>`).join('');
     if (F) {      // after the election: just how they voted (the voting-history table below has the detail)
       $('#who-two').outerHTML = `<div class="panel" style="max-width:560px"><h3>How they voted</h3><ul class="kv">${kinds.map(k => `<li><span>${k === 'mail' ? 'Mail ballots' : k === 'election day' ? 'Election Day in person' : 'Early in person'}</span><span>${fmtN(W.rosters[k].voters)}</span></li>`).join('')}</ul>
-        ${MODE === 'county' ? '' : '<p class="note">District pages show 2026 turnout for every precinct, district, city and school district. <a href="../electorate/index.html">The Electorate ›</a></p>'}</div>${SHOW_SUB && W.sub ? '<div id="sub-box"></div>' : ''}`;
+        ${MODE === 'county' ? '' : '<p class="note">District pages show 2026 turnout for every precinct, district, city and school district. <a href="../numbers/index.html">Tarrant by the numbers ›</a></p>'}</div>${SHOW_SUB && W.sub ? '<div id="sub-box"></div>' : ''}`;
       if (SHOW_SUB && W.sub) subGrid(W.sub, $('#sub-box'));
     }
     // primary history: secondary, with its caveat
