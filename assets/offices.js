@@ -100,7 +100,7 @@
       ${nov}
       <section aria-labelledby="sp-h" id="special" data-g="special"><h2 id="sp-h">Special districts</h2><div class="ob-cards">${spec}</div></section>
       <section aria-labelledby="all-h" id="all"><h2 id="all-h" class="vh">Federal, state and county offices</h2>${groups}</section>
-      <section aria-labelledby="el-h" class="panel ob-el"><div><h2 id="el-h">The Electorate: who votes in each of these places</h2><p class="sub">Profiles for 136 areas, from commissioner precincts to school board districts: who is registered, who turns out, how each has voted since 2000, and a precinct-by-precinct map.</p></div><a class="btn" href="../electorate/index.html">Browse the Electorate</a></section>
+      <section aria-labelledby="el-h" class="panel ob-el"><div><h2 id="el-h">Tarrant by the numbers: who votes in each of these places</h2><p class="sub">A profile for every commissioner and JP precinct, district, city and school district, and a page for each voting precinct: who is registered, who turns out, how each has voted since 2000, and a precinct-by-precinct map.</p></div><a class="btn" href="../numbers/index.html">Browse the numbers</a></section>
       <section id="method" aria-labelledby="m-h"><h2 id="m-h">How this list is kept</h2>
         <p class="sub">Federal, state and county offices come from Tarrant County’s roster of elected officials. City and school seats come from each entity’s own election pages, ordinances and charters, with vote totals from the county’s cumulative results reports. A seat is listed for May 2027 only once the city or district has confirmed it; seats worked out from an election cycle wait until they are confirmed. After each election the list is updated from the county’s results and the refreshed roster.</p>${SRC}</section>`;
     // filter
@@ -133,16 +133,15 @@
       <section aria-labelledby="g26-h"><h2 id="g26-h">November 3, 2026 general election</h2><p class="sub">Official canvassed results.</p>
         <div class="ob-cards">
           ${card('electorate/index.html', 'How Tarrant voted', 'County Judge, U.S. Senate and governor results countywide and in every district, final turnout against 2018, 2022 and 2024 with the early vote day by day, and ticket-splitting district by district.', n('turnout') ? `${n('turnout')} ballots` : '')}
-          ${card('turnout/index.html', '2026 Across Texas', 'Tarrant against the rest of Texas: turnout and the vote in every county, the early vote day by day, and who voted statewide.')}
-          ${card('statewide/index.html', 'Statewide races', 'Governor through railroad commissioner and the U.S. Senate: results across Texas and in Tarrant, and the money in each race.', n('statewide') ? `${n('statewide')} races` : '')}
-          ${card('local/index.html', 'Tarrant County races', 'County Judge, commissioners, district attorney, clerks, justices of the peace and the courts: the money in each race.', n('local') ? `${n('local')} races` : '')}
-          ${card('house/index.html', 'Texas House and Senate', 'Every contested legislative race in Texas, with the money in each.', n('house') ? `${n('house')} House races` : '')}
-          ${card('sboe/index.html', 'State Board of Education and high courts', 'The State Board of Education and the state’s two highest courts.', '')}
-        </div></section>
+        </div>
+        <ul class="ob-off" style="margin-top:12px">
+          <li>Statewide results and turnout, county by county: <a href="../turnout/index.html">2026 Across Texas</a> (in Texas)</li>
+          <li>The money behind every race, from statewide to county: <a href="../money/index.html">TX Campaign Finance</a></li>
+        </ul></section>
       <section aria-labelledby="p26-h"><h2 id="p26-h">March 3, 2026 primaries</h2>
         <div class="ob-cards">${card('electorate/index.html', 'Who voted in which primary', 'Democratic and Republican primary turnout in every district, and how primary voters broke in November.')}</div></section>
       <section aria-labelledby="hx-h"><h2 id="hx-h">Every November since 2000</h2>
-        <div class="ob-cards">${card('electorate/index.html', 'How each district has moved', 'Top-of-ticket results and turnout from 2000 to 2026 for every district, matched to today’s lines, with a precinct-by-precinct map.')}</div></section>
+        <div class="ob-cards">${card('numbers/index.html', 'Tarrant by the numbers', 'Every precinct, district, city and school district: top-of-ticket results and turnout from 2000 to 2026 matched to today’s lines, with a precinct-by-precinct map and a page for each voting precinct.')}</div></section>
       ${upcoming.length > 1 ? `<section aria-labelledby="cal-h"><h2 id="cal-h">After that</h2>${calHtml(upcoming.slice(1), '../')}</section>` : ''}`;
   }
 })();

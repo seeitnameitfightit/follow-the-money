@@ -93,14 +93,14 @@
       const t2 = X ? [tile(fmtK(X.tx[0]), `votes in the ${X.race} race across Texas`), tile(pc1(sp), 'of Texas registered voters'), tile(pc1(tp), 'of Tarrant registered voters'),
         tile(pc1(X.tarrant[0] / X.tx[0]), 'of the Texas vote came from Tarrant')] : [];
       if (sT != null) t2.push(tile(MM(sT), 'Texas shift from 2024 (president to governor)'), tile(MM(sTa), 'Tarrant shift from 2024'));
-      return `<p class="crumb"><a href="../index.html">Home</a> › <a href="../elections/index.html">Elections</a></p>
+      return `<p class="crumb"><a href="../index.html">Home</a> › <a href="../texas/index.html">Texas</a> › 2026 Across Texas</p>
   <header><div class="eyebrow"><span>2026 Across Texas</span><span>General election Nov 3, 2026</span></div>
     <h1>${X ? `${esc(pc1(tp))} of Tarrant’s registered voters voted in the ${esc(X.race)} race, against ${esc(pc1(sp))} across Texas` : 'Tarrant against the rest of Texas in 2026'}</h1>
     <p class="dek">How Tarrant County’s turnout and vote compare with every Texas county: how the state has voted since 2000, the full election race by race (early vote, Election Day and final), the early vote day by day, and who voted statewide by primary history. Tarrant’s own turnout story, day by day and by voting method, is on <a href="../electorate/index.html#tt">How Tarrant Voted</a>.</p>
     <div class="asof">Statewide results by county (unofficial) · Texas Secretary of State daily early voting reports · Ryan Data &amp; Research · updated ${esc(D.updated)}</div></header>
   ${t2.length ? `<section aria-label="Key numbers"><div class="stats">${t2.join('')}</div></section>` : ''}`; })()
     : null;
-  app.insertAdjacentHTML('beforeend', `${HEAD != null ? HEAD : `<p class="crumb"><a href="../index.html">Home</a> › <a href="../electorate/index.html">The Electorate</a></p>
+  app.insertAdjacentHTML('beforeend', `${HEAD != null ? HEAD : `<p class="crumb"><a href="../index.html">Home</a> › <a href="../elections/index.html">Elections</a> › 2026 Turnout Tracker</p>
   <header><div class="eyebrow"><span>2026 Turnout Tracker</span><span>General election Nov 3, 2026</span></div>
     <h1>${esc(h1)}</h1><p class="dek">${dek}</p>
     <div class="asof">${F ? 'Official canvassed results from Tarrant County Elections · early voting from the county’s daily reports' : `Tarrant County Elections daily reports${n ? ` · through ${dlab(last.date)}` : ''}`} · updated ${esc(D.updated)}</div></header>

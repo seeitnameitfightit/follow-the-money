@@ -187,7 +187,8 @@
     app.innerHTML = `<header><div class="eyebrow"><span>Texas</span><span>254 counties</span><span>1992 to 2026</span></div>
       <h1>Texas, county by county</h1>
       <p class="dek">Texas went ${lb(m26)} for governor in 2026, with ${S.blue} Democratic counties. This is where each county's story lives: how it voted every election since 1992, who lives there, and how it stacks up against the state.</p>
-      <p class="asof">Each county page starts from the series <b>Texas didn't swing. It climbed.</b> A few counties are up so far; the rest are coming.</p></header>
+      <p class="asof">Each county page starts from the series <b>Texas didn't swing. It climbed.</b> Every county has its own page.</p></header>
+    <section class="tx-sec"><a class="panel" href="../turnout/index.html" style="display:block;text-decoration:none;color:inherit"><b>2026 Across Texas ›</b><br><span>Turnout and the vote in every county, the early vote day by day, the seven statewide races, and who voted, with Tarrant against the rest of the state.</span></a></section>
     <section class="tx-sec"><div class="stats"><div><b class="${cls(m26)}">${lb(m26)}</b><span>Texas margin, governor 2026</span></div><div><b>${S.blue}</b><span>Democratic counties, 2026</span></div><div><b>${to.toFixed(1)}%</b><span>of registered voters cast a ballot</span></div></div></section>
     <section class="tx-sec" id="cm-sec"><h2>County by county, 2000 to 2026</h2>
       <p class="sub">All 254 Texas counties, colored by the top-of-ticket result in each November election, or by turnout. Drag the slider or press play to watch the state change, and tap a county for its history. Tarrant is outlined.</p>

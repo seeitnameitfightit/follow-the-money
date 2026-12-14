@@ -6,8 +6,9 @@
   const root = me.src.replace(/assets\/nav\.js.*$/, '');
   const rel = location.href.startsWith(root) ? location.href.slice(root.length) : '';
   const top = rel.split(/[/?#]/)[0];
-  const SEC = { tarrant: 't', electorate: 't', texas: 'x', elections: 'e', turnout: 'e', money: 'm', explorer: 'm', club: 'm', web: 'm', races: 'm', statewide: 'm', senate: 'm', house: 'm', sboe: 'm', courts: 'm', local: 'm', parties: 'm' };
-  const on = SEC[top] || '';
+  const SEC = { tarrant: 't', electorate: 't', numbers: 't', texas: 'x', elections: 'e', turnout: 'x', money: 'm', explorer: 'm', club: 'm', web: 'm', races: 'm', statewide: 'm', senate: 'm', house: 'm', sboe: 'm', courts: 'm', local: 'm', parties: 'm' };
+  const sub = rel.split(/[?#]/)[0].split('/')[1] || '';
+  const on = top === 'electorate' && (sub === '' || sub === 'index.html') ? 'e' : (SEC[top] || '');      // electorate/ itself is How Tarrant voted (Elections); its district and precinct pages sit under Tarrant County
   const link = (k, href, label) => `<a href="${root}${href}"${on === k ? ' aria-current="page"' : ''}>${label}</a>`;
   document.body.insertAdjacentHTML('afterbegin', `<header class="site-nav"><div class="sn-in">
     <a class="sn-brand" href="${root}index.html"><b>See It. Name It. Fight It.</b><span>Data</span></a>
