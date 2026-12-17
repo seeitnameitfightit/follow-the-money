@@ -207,6 +207,11 @@
       <p id="cl-sum" class="pm-sum"></p>
       <div class="pm" id="cl"><p class="note">Loading the chart…</p></div><div id="cl-key" class="pm-key"></div>
       <p class="note">Same races and same numbers as the map above: President in presidential years (filled dots) and governor in midterms (hollow dots), except 2006 and 2018, which use the U.S. Senate race. Margin is the Democrat minus the Republican as a share of the two, so up is more Democratic. The dashed Texas line adds up all 254 counties. Turnout is the votes in that race as a share of registered voters on the state’s count (Tarrant uses the county’s own count); the state’s registered-voter counts are not available for 2020 to 2024, so those years are blank. The race changes with the year, so compare like years. Source: Texas Secretary of State county-by-county results.</p></section>
+        <section class="tx-sec" id="districts"><h2>Every district race, 2026</h2>
+      <p class="sub">The Texas House, Texas Senate and U.S. House races, with each district’s winner and margin. Open a group for the list, or search by district number or candidate. Each district has its own page with every election since 2000.</p>
+      <div class="tx-find"><input id="dq" type="search" placeholder="Search districts or candidates" aria-label="Search districts or candidates"></div>
+      ${['house','senate','cong'].map(ch => dgroup(ch)).join('')}
+      <p class="note">Margin is the Democrat minus the Republican as a share of the two. Seats with no Democrat or no Republican on the ballot show no margin. District lines change with redistricting, so a district number is not always the same set of voters from one decade to the next. Races: Texas Secretary of State county results, added up by district.</p></section>
     <section class="tx-sec"><h2>Find a county</h2><div class="tx-find"><input id="q" type="search" placeholder="Search 254 counties" aria-label="Search counties"></div>
       <table class="tx-tab" id="ct"><thead><tr><th><button data-s="name">County</button></th><th class="n"><button data-s="m">2026 margin</button></th><th class="n hm"><button data-s="g">Growth, 2000–24</button></th><th class="hm">Group</th></tr></thead><tbody></tbody></table>
       <p class="note">Growth is population change from the 2000 Census to the 2024 estimate. The group is the county's growth group from the series: Shrinking, 0–25%, 25–75% or 75%+. Tarrant County has its own full section: <a href="${ROOT}tarrant/index.html">Tarrant County</a>. For the 2026 turnout and vote by county, see <a href="${ROOT}turnout/index.html">2026 Across Texas</a>.</p></section>`;
@@ -219,6 +224,7 @@
       tb.innerHTML = rows.map(c => { const lk = c.k === 'tarrant' ? ROOT + 'tarrant/index.html' : (D.built.includes(c.k) ? ROOT + 'texas/county-' + c.k + '/' : null);
         return `<tr data-t="${esc(c.name.toLowerCase())}"${q && !c.name.toLowerCase().includes(q) ? ' hidden' : ''}><td>${lk ? `<a href="${lk}">${esc(c.name)}</a>` : `<span class="soon">${esc(c.name)}</span>`}</td><td class="n"><span class="${cls(c.m)}">${lb(c.m)}</span></td><td class="n hm">${c.g == null ? 'n/a' : Math.round(c.g) + '%'}</td><td class="hm">${esc(c.cls)}</td></tr>`; }).join('');
     };
+    app.querySelector('#dq').addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); app.querySelectorAll('.dgrp').forEach(g => { let any = false; g.querySelectorAll('tbody tr').forEach(r => { const h = !!q && !r.dataset.t.includes(q); r.hidden = h; if (!h) any = true; }); if (q) g.open = any; g.hidden = !!q && !any; }); });
     app.querySelector('#q').addEventListener('input', draw);
     app.querySelectorAll('#ct th button').forEach(b => b.addEventListener('click', () => { const s = b.dataset.s; if (s === sk) dir = -dir; else { sk = s; dir = s === 'name' ? 1 : 1; } draw(); }));
     draw();
@@ -327,5 +333,50 @@
     drawMap(app.querySelector('#loc'), 'county', c.k);
     if (PM[c.k]) precinctMap(PM[c.k]);
   }
-  D.page === 'home' ? home() : county();
+
+  const DN = { house: ['Texas House', 'house'], senate: ['Texas Senate', 'senate'], cong: ['U.S. House', 'us-house'] };
+  const pcol = p => p === 'D' ? 'var(--dem)' : p === 'R' ? 'var(--rep)' : p === 'L' ? '#b8860b' : p === 'G' ? '#4a8f4a' : 'var(--ink-3)';
+  const ptag = p => p === 'D' || p === 'R' ? p : p === 'L' ? 'Lib.' : p === 'G' ? 'Green' : 'Other';
+  const dlink = (ch, n) => `${ROOT}texas/${DN[ch][1]}-${n}/`;
+  function dgroup(ch) {
+    const L = (D.dist || {})[ch] || [], nm = DN[ch][0], n26 = L.filter(q => q[1] === 2026), dw = n26.filter(q => q[3] === 'D').length;
+    const rows = L.map(q => { const [n, y, w, p, m, dv, rv, dn, rn, x] = q, win = c => c === w ? ' class="win"' : '';
+      const cell = (name, v, c) => name ? `<span${win(name)}>${esc(name)}</span>${x ? '' : ''} <small>${N(v)}</small>` : '<span class="soon">none</span>';
+      const mm = m == null ? `<small>${q[9] === 2 ? '' : ''}${dn && !rn ? 'No Republican' : rn && !dn ? (dv === 0 && rv === 0 ? '' : 'No Democrat') : 'n/a'}</small>` : `<span class="${cls(m)}">${lb(m)}</span>`;
+      return `<tr data-t="${esc((nm + ' district ' + n + ' ' + (dn || '') + ' ' + (rn || '')).toLowerCase())}"><td><a href="${dlink(ch, n)}">${n}</a>${y !== 2026 ? ` <small>(${y})</small>` : ''}</td><td>${cell(dn, dv)}</td><td>${cell(rn, rv)}</td><td class="n">${mm}</td></tr>`; }).join('');
+    return `<details class="tx-yr dgrp" data-ch="${ch}"><summary><b>${nm}</b><span>${L.length} districts · Democrats won ${dw} of ${n26.length} races in 2026</span></summary>
+      <table class="tx-tab"><thead><tr><th>District</th><th>Democrat</th><th>Republican</th><th class="n">Margin</th></tr></thead><tbody>${rows}</tbody></table>
+      ${ch === 'senate' ? '<p class="note">Texas senators serve staggered four-year terms, so only about half the seats are up in a given year. Districts not up in 2026 show their most recent race, with the year.</p>' : ''}</details>`;
+  }
+  function district() {
+    const ch = D.ch, n = D.n, S = D.state, nm = DN[ch][0], ys = Object.keys(D.ys).map(Number).sort((a, b) => b - a);
+    const last0 = D.ys[ys[0]], W = last0.c[0], m0 = last0.m, yL = ys[0];
+    document.title = `${nm} District ${n} · Texas · See It. Name It. Fight It.`;
+    const winP = y => { const r = D.ys[y], t = r.c[0]; return (t[1] === 'D' || t[1] === 'R') ? t[1] : null; };
+    const dWins = ys.filter(y => winP(y) === 'D').length, known = ys.filter(y => winP(y)).length;
+    const chg = []; const asc = ys.slice().reverse(); for (let i = 1; i < asc.length; i++) { const a = winP(asc[i - 1]), b = winP(asc[i]); if (a && b && a !== b) chg.push(`${asc[i]} (to ${b === 'D' ? 'Democrats' : 'Republicans'})`); }
+    const own = last0.c.length === 1 ? `${esc(W[0])} (${W[1]}) was unopposed in ${yL}.` : m0 == null ? `${esc(W[0])} (${ptag(W[1])}) won in ${yL}, with no major-party opponent.` : `${esc(W[0])} (${W[1]}) won in ${yL}, <b class="${cls(m0)}">${lb(m0)}</b>.`;
+    const flips = chg.length ? `By district number, the seat changed parties in ${list(chg)}.` : known ? `${dWins === 0 ? 'Republicans' : dWins === known ? 'Democrats' : 'Both parties'} won ${dWins === 0 || dWins === known ? `every race on record since ${ys[ys.length - 1]}` : 'at least one race'}.` : '';
+    const cn = D.cn ? `${DN[ch][0]} District ${n} covers all or part of ${list(D.cn[1])} ${D.cn[0] === 2026 ? 'under the 2026 lines' : `(per the ${D.cn[0]} lines)`}.` : '';
+    const bar = r => { const t = r.t || 1; return `<div class="sb-row"><div class="sb-track" style="height:22px">${r.c.map(c => `<div class="sb-seg" style="flex:${c[2]} 1 0;background:${pcol(c[1])};color:#fff" title="${esc(c[0])} (${c[1]}): ${N(c[2])}">${c[2] / t >= .16 ? esc(last(c[0])) + ' ' + pc1(c[2] / t) : ''}</div>`).join('')}</div></div>`; };
+    const lines = r => `<ul class="kv">${r.c.map((c, i) => `<li><span>${i === 0 ? '<b>' + esc(c[0]) + '</b>' : esc(c[0])} <small>${ptag(c[1])}${c[3] ? ' †' : ''}</small></span><span>${N(c[2])} · ${pc1(c[2] / (r.t || 1))}</span></li>`).join('')}</ul>`;
+    const anyInf = ys.some(y => D.ys[y].x);
+    const sm = y => { const r = D.ys[y], w = r.c[0]; return `${esc(w[0])} (${w[1]}) ${r.c.length === 1 ? 'unopposed' : r.m == null ? 'no major-party opponent' : lb(r.m)}`; };
+    const prev = n > 1 ? `<a href="${dlink(ch, n - 1)}">‹ District ${n - 1}</a>` : '', nxt = n < D.max ? `<a href="${dlink(ch, n + 1)}">District ${n + 1} ›</a>` : '';
+    const NOTE = ch === 'cong' ? 'Texas redrew its U.S. House map in 2025, first used in 2026, and earlier in 2003, 2011 and 2021. A district number is a label, not a fixed set of voters, so margins across those years are not a like-for-like trend.' : 'Texas redraws its legislative maps after each census, in 2001, 2011 and 2021. A district number is a label, not a fixed set of voters, so margins across those years are not a like-for-like trend.';
+    const dist = years.map(y => D.ys[y] ? D.ys[y].m : null);
+    app.innerHTML = `<p class="crumb"><a href="${ROOT}texas/index.html">Texas</a> › <a href="${ROOT}texas/index.html#districts">Districts</a> › ${nm} District ${n}</p>
+    <header><div class="eyebrow"><span>${nm}</span><span>District ${n}</span></div>
+      <h1>${nm} District ${n}</h1>
+      <p class="dek">${own} ${flips} ${cn}</p></header>
+    <section class="tx-sec"><div class="stats"><div><b class="${m0 == null ? '' : cls(m0)}">${m0 == null ? 'n/a' : lb(m0)}</b><span>Margin, ${yL}</span></div><div><b>${esc(last(W[0]))}</b><span>${W[1] === 'D' ? 'Democrat' : W[1] === 'R' ? 'Republican' : 'Winner'}, ${yL}</span></div><div><b>${N(last0.t)}</b><span>votes in the race, ${yL}</span></div></div></section>
+    <section class="tx-sec"><h2>This district and Texas</h2><p class="sub">Margin in this district’s race each election, against the top-of-ticket margin for Texas. Up is more Democratic. Gaps are years with no Democrat or no Republican on the ballot, or no result on record.</p><div id="lc"></div><div class="tx-key"><span><i></i>${nm} District ${n}</span><span><i class="t"></i>Texas</span></div></section>
+    <section class="tx-sec"><h2>Election by election</h2><p class="sub">Every November race on record for this district, starting with ${yL}. Tap a year to open or close it. Blue is the Democrat, red is the Republican, other colors are third parties.</p>
+      ${ys.map((y, i) => `<details class="tx-yr"${i === 0 ? ' open' : ''}><summary><b>${y}</b><span>${sm(y)}</span></summary>${bar(D.ys[y])}${lines(D.ys[y])}${D.ys[y].s ? '<p class="note">Special election for an unexpired term.</p>' : ''}</details>`).join('')}
+      ${anyInf ? '<p class="note">† The state’s 2020, 2022 and 2024 canvass files do not list party. Party for those candidates comes from their other races and the filer lists, and a few seats where it could not be confirmed are shown in gray.</p>' : ''}</section>
+    <section class="tx-sec"><p class="sub">${prev}${prev && nxt ? ' · ' : ''}${nxt}${(prev || nxt) ? ' · ' : ''}<a href="${ROOT}texas/index.html#districts">All ${nm} districts ›</a>${D.money ? ` · <a href="${ROOT}${D.money}"><b>Campaign money in this district ›</b></a>` : ''}</p></section>
+    <section class="notes"><p><b>How to read this.</b> Margin is Democratic minus Republican, as a share of the two-party vote. ${NOTE} Races: Texas Secretary of State county results, added up by district. Counties shown are those with votes in the district’s most recent race.</p></section>`;
+    app.querySelector('#lc').appendChild(chart([{ name: 'Texas', v: S.m, cls: 'lt' }, { name: `District ${n}`, v: dist, cls: 'ln' }], { label: `${nm} District ${n} margin, 2000 to 2026`, races: years.map((y, i) => D.ys[y] ? `${nm} race` : 'No race on record') }));
+  }
+  D.page === 'home' ? home() : D.page === 'district' ? district() : county();
 })();

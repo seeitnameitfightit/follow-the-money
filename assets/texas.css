@@ -67,3 +67,6 @@
 .pm-tip{position:absolute;z-index:5;background:var(--surface);color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.14);pointer-events:none;max-width:250px}
 .pm-tip svg{display:block;margin-top:6px}.pm-tip small{color:var(--ink-3);font-size:11px}
 .seg{flex-wrap:wrap}
+
+.dgrp{border-top:1px solid var(--rule)}.dgrp td .win{font-weight:700}.dgrp td small{color:var(--ink-3);font-size:11px}.dgrp .tx-tab{margin-top:4px}.dgrp tr[hidden]{display:none}
+.tx-yr .kv{margin:6px 0 4px}.tx-yr .kv li small{color:var(--ink-3)}
