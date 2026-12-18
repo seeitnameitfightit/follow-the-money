@@ -372,12 +372,12 @@
   })();
   // ---------- precinct map: today's precincts, each November since 2000 (assets/precinct_map.json, built by build_electorate.precinct_map)
   const mapHtml = (isCounty && !isHub) ? '' : isCounty || G.map ? `<section aria-labelledby="pm-h"><h2 id="pm-h">${isCounty ? 'Precinct by precinct, 2000 to 2026' : isPct ? 'Where it is, 2000 to 2026' : `${esc(Where)}, precinct by precinct, 2000 to 2026`}</h2>
-    <p class="sub">Today’s precincts, colored by the top-of-ticket result in each November election, or by turnout. Drag the slider or press play, and tap a precinct for its history.${isCounty ? '' : isPct ? ' This precinct is outlined; the faded ones around it are its neighbors.' : ` The outlined precincts make up ${esc(where)}; the faded ones around it are mostly or entirely outside it.`}</p>
-    <div class="pm-ctl"><div class="seg" role="group" aria-label="Color by" id="pm-mode"><button type="button" aria-pressed="true" data-m="m">Margin</button><button type="button" aria-pressed="false" data-m="t">Turnout</button></div>
+    <p class="sub">${isCounty ? 'Each election drawn on that year’s own precinct lines from 2010 on (or switch to today’s precincts to compare the same areas year to year), colored by' : 'Today’s precincts, colored by'} the top-of-ticket result in each November election, or by turnout. Drag the slider or press play, and tap a precinct for its history.${isCounty ? '' : isPct ? ' This precinct is outlined; the faded ones around it are its neighbors.' : ` The outlined precincts make up ${esc(where)}; the faded ones around it are mostly or entirely outside it.`}</p>
+    <div class="pm-ctl">${isCounty ? '<div class="seg" role="group" aria-label="Precinct lines" id="pm-lines"><button type="button" aria-pressed="true" data-l="own">That year’s lines</button><button type="button" aria-pressed="false" data-l="now">Today’s lines</button></div>' : ''}<div class="seg" role="group" aria-label="Color by" id="pm-mode"><button type="button" aria-pressed="true" data-m="m">Margin</button><button type="button" aria-pressed="false" data-m="t">Turnout</button></div>
       <button type="button" id="pm-play" class="pm-play" aria-label="Play through the years">▶</button><input type="range" id="pm-yr" min="0" max="13" step="1" value="13" aria-label="Election"><b id="pm-lab" class="pm-lab"></b></div>
     <p id="pm-sum" class="pm-sum"></p>
     <div class="pm" id="pm"><p class="note">Loading the map…</p></div><div id="pm-key" class="pm-key"></div>
-    <p class="note">The race shown is President in presidential years and governor in midterms, except 2006 and 2018, which use the U.S. Senate race (a four-way governor’s race in 2006, a weak Democratic nominee for governor in 2018). Each election’s precinct results are divided onto today’s precincts by where voters live (precinct maps from the Texas Legislative Council, 2010 on; 2000–2008 are matched to the 2010 precincts by number), so small precincts in the older years are estimates. Precincts with fewer than 30 votes are left blank.</p>${MARK}</section>` : '';
+    ${isCounty ? '<p class="note" id="pm-own-note">On that year’s lines, each precinct is drawn as it was on Election Day and colored by its own result, with sub-precincts combined. Precinct numbers and boundaries change from year to year (many were renumbered or split after 2022), so compare the pattern more than any one precinct. The precinct maps on file begin in 2010; 2000 to 2008 are shown on today’s precincts.</p>' : ''}<p class="note">The race shown is President in presidential years and governor in midterms, except 2006 and 2018, which use the U.S. Senate race (a four-way governor’s race in 2006, a weak Democratic nominee for governor in 2018). Each election’s precinct results are divided onto today’s precincts by where voters live (precinct maps from the Texas Legislative Council, 2010 on; 2000–2008 are matched to the 2010 precincts by number), so small precincts in the older years are estimates. Precincts with fewer than 30 votes are left blank.</p>${MARK}</section>` : '';
   const wheelHtml = isCounty || (G.map && !isPct) ? `<section aria-labelledby="wh-h" id="wh-sec"><h2 id="wh-h">Did the redder precincts stay home?</h2><div id="wh"><p class="note">Loading…</p></div></section>` : '';
   const whereHtml = isPct && D.where && D.where.length ? `<section aria-labelledby="wr-h"><h2 id="wr-h">Where this precinct sits</h2><p class="sub">The districts this precinct belongs to. Where a precinct is split between districts, the share is of its registered voters.</p><ul class="kv">${D.where.map(([lab, items]) => `<li><span>${esc(lab)}</span><span>${items.map(([nm, sl, sh]) => `${sl ? `<a href="../${sl}/index.html">${esc(nm)}</a>` : esc(nm)}${sh < 95 ? ` <small>(${sh}%)</small>` : ''}`).join(', ')}</span></li>`).join('')}</ul></section>` : '';
   const ppHtml = !isCounty && !isPct && G.map && G.map.in.length + G.map.part.length >= 2 ? `<section aria-labelledby="pp-h" id="pp-sec"><h2 id="pp-h">How each precinct has moved</h2><div id="pp"><p class="note">Loading…</p></div></section>` : '';
@@ -560,6 +560,10 @@
   // ---------- precinct map
   if ($('#pm')) (async () => {
     let P; try { P = await (await fetch(up + 'assets/precinct_map.json')).json(); } catch (e) { $('#pm').innerHTML = '<p class="note">The map could not load.</p>'; return; }
+    let T = null; if (isCounty) { try { T = await (await fetch(up + 'assets/tarrant_precincts.json')).json(); } catch (e) { T = null; } }      // each year's own precinct lines, 2010 on (build_tarrant_precincts.py)
+    if (isCounty && !T) { const a = $('#pm-lines'); if (a) a.hidden = true; const n = $('#pm-own-note'); if (n) n.hidden = true; }
+    let lines = T ? 'own' : 'now', ownKey = null, OV = {};
+    const ownOn = () => !!(T && lines === 'own' && T.ys[P.years[yi]]);
     const ids = Object.keys(P.p), inn = new Set(isCounty ? ids : G.map.in), part = new Set(isCounty ? [] : G.map.part);
     const NY = P.years.length; let yi = NY - 1, mode = 'm', timer = null, hot = null;
     const pth = (p, cls) => `<path class="${cls}" data-p="${p}" d="${P.p[p]}"/>`;
@@ -582,7 +586,8 @@
       const hw = fs * .3 * nm.length + fs * .3; cx = Math.max(vb[0] + hw, Math.min(vb[0] + vb[2] - hw, cx));
       return `<text x="${cx.toFixed(0)}" y="${cy.toFixed(0)}" font-size="${fs.toFixed(0)}" text-anchor="middle">${esc(nm)}</text>`; }).join('');
     const MG = v => v == null ? 'too few votes' : `${v >= 0 ? 'D' : 'R'}+${Math.abs(v).toFixed(1)}`;
-    const col = p => { const v = P.v[p] && P.v[p][yi]; if (!v) return 'url(#pm-hatch)';
+    const col = p => colOf(ownOn() ? OV[p] : P.v[p] && P.v[p][yi]);
+    const colOf = v => { if (!v) return 'url(#pm-hatch)';
       if (mode === 'm') { const m = v[0]; if (m == null) return 'url(#pm-hatch)'; const k = Math.round(10 + 90 * Math.min(1, Math.abs(m) / 50) ** .8); return `color-mix(in oklab, var(${m >= 0 ? '--dem' : '--rep'}) ${k}%, var(--surface))`; }
       const t = v[1]; if (t == null) return 'url(#pm-hatch)'; const k = Math.round(6 + 84 * Math.max(0, Math.min(1, (t - 15) / 70))); return `color-mix(in oklab, var(--ink-2) ${k}%, var(--surface))`; };
     const HATCH = 'repeating-linear-gradient(45deg, var(--grid) 0 3px, color-mix(in oklab, var(--ink-3) 50%, var(--grid)) 3px 4.5px)';
@@ -591,10 +596,15 @@
         ? [-50, -30, -10, 0, 10, 30, 50].map(m => `<span>${sw(m ? `color-mix(in oklab, var(${m > 0 ? '--dem' : '--rep'}) ${Math.round(10 + 90 * Math.min(1, Math.abs(m) / 50) ** .8)}%, var(--surface))` : 'color-mix(in oklab, var(--dem) 10%, var(--surface))')}${m ? (m > 0 ? 'D+' : 'R+') + Math.abs(m) + (Math.abs(m) === 50 ? ' or more' : '') : 'Even'}</span>`).join('') + `<span>${sw(HATCH)}Too few votes</span>`
         : [20, 35, 50, 65, 80].map(t => `<span>${sw(`color-mix(in oklab, var(--ink-2) ${Math.round(6 + 84 * Math.max(0, Math.min(1, (t - 15) / 70)))}%, var(--surface))`)}${t}%</span>`).join('') + `<span>${sw(HATCH)}Too few voters</span>`; };
     const draw = () => {
-      svg.querySelectorAll('.pm-p').forEach(e => { e.style.fill = col(e.dataset.p); });
-      const y = P.years[yi], race = P.race[yi];
-      $('#pm-lab').textContent = `${y} · ${race}`;      // 2026 is marked unofficial in the note below
-      const vals = [...inn].map(p => P.v[p] && P.v[p][yi]).filter(Boolean), sc = isCounty ? 'today’s precincts' : `the precincts in ${where}`;
+      const y = P.years[yi], race = P.race[yi], own = ownOn();
+      if (isCounty) { svg.classList.toggle('pm-own-on', own);
+        if (own) { const k = T.ys[y], S = T.sets[k]; OV = {}; T.od[y].forEach((r, i) => { OV[S.ids[i]] = r && r[2] + r[3] >= 30 ? [Math.round((r[3] - r[2]) / (r[3] + r[2]) * 1000) / 10, r[0] > 0 && r[1] <= r[0] ? Math.round(100 * r[1] / r[0]) : null] : r ? [null, r[0] > 0 && r[1] <= r[0] ? Math.round(100 * r[1] / r[0]) : null] : null; });
+          if (ownKey !== k) { let g = svg.querySelector('.pm-own'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'pm-own'); svg.insertBefore(g, svg.querySelector('.pm-county')); }
+            g.innerHTML = S.ids.map((id, i) => `<path class="pm-p" data-p="${id}" d="${S.p[i]}"/>`).join(''); ownKey = k; } }
+        const g = svg.querySelector('.pm-own'); if (g) g.style.display = own ? '' : 'none'; if (hot && own && !OV[hot.p]) hot = null; }
+      svg.querySelectorAll(own ? '.pm-own .pm-p' : '.pm-bg .pm-p, .pm-fg .pm-p').forEach(e => { e.style.fill = col(e.dataset.p); });
+      $('#pm-lab').textContent = `${y} · ${race}${own ? ' · that year’s lines' : ''}`;      // 2026 is marked unofficial in the note below
+      const vals = own ? Object.values(OV).filter(Boolean) : [...inn].map(p => P.v[p] && P.v[p][yi]).filter(Boolean), sc = isCounty ? (own ? 'that year’s precincts' : 'today’s precincts') : `the precincts in ${where}`;
       if (mode === 'm') { const d = vals.filter(v => v[0] != null && v[0] > 0).length, r = vals.filter(v => v[0] != null && v[0] < 0).length;
         $('#pm-sum').textContent = isPct ? (d || r ? `In ${y}, this precinct voted ${d ? 'Democratic' : 'Republican'}${vals[0] && vals[0][0] != null ? ', by ' + Math.abs(vals[0][0]).toFixed(1) + ' points' : ''}.` : `In ${y}, too few votes to color this precinct.`) : `In ${y}, ${fmtN(d)} of ${sc} voted Democratic and ${fmtN(r)} voted Republican.`; }
       else { const ts = vals.map(v => v[1]).filter(t => t != null).sort((a, b) => a - b), med = ts.length ? ts[Math.floor(ts.length / 2)] : null;
@@ -604,8 +614,8 @@
       let d = '', pen = false; ms.forEach((m, i) => { if (m == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(m).toFixed(1)}`; pen = true; });
       const cur = ms[yi];
       return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ink-3)" stroke-dasharray="2 3"/><path d="${d}" fill="none" stroke="var(--ink-2)" stroke-width="1.5"/>${ms.map((m, i) => m == null ? '' : `<circle cx="${X(i)}" cy="${Y(m)}" r="${i === yi ? 4 : 2}" fill="var(${m >= 0 ? '--dem' : '--rep'})"/>`).join('')}<text x="2" y="${H - 1}" font-size="9" fill="var(--ink-3)">${P.years[0]}</text><text x="${W - 2}" y="${H - 1}" font-size="9" fill="var(--ink-3)" text-anchor="end">${P.years[NY - 1]}</text></svg>`; };
-    const showTip = (p, x, y) => { const v = (P.v[p] || [])[yi] || [null, null];
-      tip.innerHTML = `<b>Precinct ${esc(p)}</b> · ${esc(P.city[p] || '')}<br>${P.years[yi]} ${esc(P.race[yi])}: <b>${MG(v[0])}</b>${v[1] != null ? ` · turnout ${v[1]}%` : ''}${spark(p)}<small>Margin in each November election since ${P.years[0]}</small>`;
+    const showTip = (p, x, y) => { const v = ownOn() ? (OV[p] || [null, null]) : (P.v[p] || [])[yi] || [null, null];
+      tip.innerHTML = ownOn() ? `<b>Precinct ${esc(p)}</b><br>${P.years[yi]} ${esc(P.race[yi])}: <b>${MG(v[0])}</b>${v[1] != null ? ` · turnout ${v[1]}%` : ''}<small>On the precinct lines used that year</small>` : `<b>Precinct ${esc(p)}</b> · ${esc(P.city[p] || '')}<br>${P.years[yi]} ${esc(P.race[yi])}: <b>${MG(v[0])}</b>${v[1] != null ? ` · turnout ${v[1]}%` : ''}${spark(p)}<small>Margin in each November election since ${P.years[0]}</small>`;
       tip.hidden = false; const box = $('#pm').getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
       tip.style.left = Math.max(4, Math.min(box.width - tw - 4, x + 14)) + 'px'; tip.style.top = Math.max(4, y - th - 12 < 0 ? y + 16 : y - th - 12) + 'px'; };
     const at = ev => { const b = $('#pm').getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
@@ -620,6 +630,7 @@
     play.addEventListener('click', () => { if (timer) return stop(); if (yi >= NY - 1) { yi = 0; yr.value = 0; draw(); }
       play.textContent = '❚❚'; play.setAttribute('aria-label', 'Pause');
       timer = setInterval(() => { if (yi >= NY - 1) return stop(); yi++; yr.value = yi; draw(); }, 1100); });
+    document.querySelectorAll('#pm-lines button').forEach(b => b.addEventListener('click', () => { lines = b.dataset.l; document.querySelectorAll('#pm-lines button').forEach(x => x.setAttribute('aria-pressed', x === b)); setHot(null); draw(); }));
     document.querySelectorAll('#pm-mode button').forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; document.querySelectorAll('#pm-mode button').forEach(x => x.setAttribute('aria-pressed', x === b)); key(); draw(); }));
     key(); draw();
   })();
