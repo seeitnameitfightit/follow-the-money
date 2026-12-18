@@ -23,15 +23,16 @@
   function chart(series, opts) {
     const W = 680, H = 300, L = 44, R = 12, T = 14, B = 26;
     const all = series.flatMap(s => s.v).filter(x => x != null);
-    let lo = Math.min(0, ...all), hi = Math.max(0, ...all);
-    const pad = Math.max(5, (hi - lo) * .06); lo -= pad; hi += pad;
-    const step = (hi - lo) > 60 ? 20 : 10; lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    const PC = !!opts.pct;      // a percent chart (turnout) rather than a margin chart
+    let lo = PC ? Math.min(...all) : Math.min(0, ...all), hi = PC ? Math.max(...all) : Math.max(0, ...all);
+    const pad = PC ? 3 : Math.max(5, (hi - lo) * .06); lo -= pad; hi += pad;
+    const step = PC ? 10 : (hi - lo) > 60 ? 20 : 10; lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (PC) { lo = Math.max(0, lo); hi = Math.min(100, hi); }
     const x = i => L + (W - L - R) * i / (years.length - 1), y = v => T + (H - T - B) * (hi - v) / (hi - lo);
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label)}">`;
-    s += `<rect class="zd" x="${L}" y="${T}" width="${W - L - R}" height="${y(0) - T}"/><rect class="zr" x="${L}" y="${y(0)}" width="${W - L - R}" height="${H - B - y(0)}"/>`;
-    for (let g = lo; g <= hi; g += step) { s += `<line class="${g === 0 ? 'zl' : 'gl'}" x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/><text class="ax" x="${L - 6}" y="${y(g) + 4}" text-anchor="end">${g === 0 ? 'Even' : (g > 0 ? 'D+' : 'R+') + Math.abs(g)}</text>`; }
+    if (!PC) s += `<rect class="zd" x="${L}" y="${T}" width="${W - L - R}" height="${y(0) - T}"/><rect class="zr" x="${L}" y="${y(0)}" width="${W - L - R}" height="${H - B - y(0)}"/>`;
+    for (let g = lo; g <= hi; g += step) { s += `<line class="${g === 0 ? 'zl' : 'gl'}" x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/><text class="ax" x="${L - 6}" y="${y(g) + 4}" text-anchor="end">${PC ? g + '%' : g === 0 ? 'Even' : (g > 0 ? 'D+' : 'R+') + Math.abs(g)}</text>`; }
     years.forEach((yr, i) => { if (i % 2 === 0 || years.length < 10) s += `<text class="ax" x="${x(i)}" y="${H - 8}" text-anchor="middle">${yr}</text>`; });
-    s += `<text class="zt" x="${L + 6}" y="${T + 13}" fill="var(--dem)">MORE DEMOCRATIC</text><text class="zt" x="${L + 6}" y="${H - B - 6}" fill="var(--rep)">MORE REPUBLICAN</text>`;
+    if (!PC) s += `<text class="zt" x="${L + 6}" y="${T + 13}" fill="var(--dem)">MORE DEMOCRATIC</text><text class="zt" x="${L + 6}" y="${H - B - 6}" fill="var(--rep)">MORE REPUBLICAN</text>`;
     series.forEach(se => { const pts = se.v.map((v, i) => v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean); s += `<polyline class="${se.cls}" points="${pts.join(' ')}"/>`; });
     s += `<line class="cr" id="cx" x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/></svg><div class="tx-tip" style="display:none"></div>`;
     const box = document.createElement('div'); box.className = 'tx-ch'; box.innerHTML = s;
@@ -40,7 +41,7 @@
       const r = svg.getBoundingClientRect(), px = ((e.touches ? e.touches[0].clientX : e.clientX) - r.left) / r.width * W;
       let i = Math.round((px - L) / (W - L - R) * (years.length - 1)); i = Math.max(0, Math.min(years.length - 1, i));
       cx.style.display = ''; cx.setAttribute('x1', x(i)); cx.setAttribute('x2', x(i));
-      tip.innerHTML = `<b>${years[i]}</b>` + series.map(se => `<br>${esc(se.name)}: <span class="${cls(se.v[i])}">${lb(se.v[i])}</span>`).join('') + (opts.races ? `<br><small>${opts.races[i]}</small>` : '');
+      tip.innerHTML = `<b>${years[i]}</b>` + series.map(se => PC ? `<br>${esc(se.name)}: <b>${se.v[i] == null ? 'no estimate' : se.v[i].toFixed(1) + '%'}</b>` : `<br>${esc(se.name)}: <span class="${cls(se.v[i])}">${lb(se.v[i])}</span>`).join('') + (opts.races ? `<br><small>${opts.races[i]}</small>` : '');
       tip.style.display = ''; const tx = x(i) / W * r.width; tip.style.left = Math.min(Math.max(tx - 50, 0), r.width - 150) + 'px'; tip.style.top = '8px';
     };
     const out = () => { tip.style.display = 'none'; cx.style.display = 'none'; };
@@ -364,18 +365,20 @@
     const sm = y => { const r = D.ys[y], w = r.c[0]; return `${esc(w[0])} (${w[1]}) ${r.c.length === 1 ? 'unopposed' : r.m == null ? 'no major-party opponent' : lb(r.m)}`; };
     const prev = n > 1 ? `<a href="${dlink(ch, n - 1)}">‹ District ${n - 1}</a>` : '', nxt = n < D.max ? `<a href="${dlink(ch, n + 1)}">District ${n + 1} ›</a>` : '';
     const NOTE = ch === 'cong' ? 'Texas redrew its U.S. House map in 2025, first used in 2026, and earlier in 2003, 2011 and 2021. A district number is a label, not a fixed set of voters, so margins across those years are not a like-for-like trend.' : 'Texas redraws its legislative maps after each census, in 2001, 2011 and 2021. A district number is a label, not a fixed set of voters, so margins across those years are not a like-for-like trend.';
-    const dist = years.map(y => D.ys[y] ? D.ys[y].m : null);
+    const dist = years.map(y => D.ys[y] ? D.ys[y].m : null), tu = years.map(y => D.ys[y] && D.ys[y].tu != null ? D.ys[y].tu : null), hasTu = tu.some(v => v != null), tuL = ys.find(y => D.ys[y].tu != null);
     app.innerHTML = `<p class="crumb"><a href="${ROOT}texas/index.html">Texas</a> › <a href="${ROOT}texas/index.html#districts">Districts</a> › ${nm} District ${n}</p>
     <header><div class="eyebrow"><span>${nm}</span><span>District ${n}</span></div>
       <h1>${nm} District ${n}</h1>
       <p class="dek">${own} ${flips} ${cn}</p></header>
-    <section class="tx-sec"><div class="stats"><div><b class="${m0 == null ? '' : cls(m0)}">${m0 == null ? 'n/a' : lb(m0)}</b><span>Margin, ${yL}</span></div><div><b>${esc(last(W[0]))}</b><span>${W[1] === 'D' ? 'Democrat' : W[1] === 'R' ? 'Republican' : 'Winner'}, ${yL}</span></div><div><b>${N(last0.t)}</b><span>votes in the race, ${yL}</span></div></div></section>
+    <section class="tx-sec"><div class="stats"><div><b class="${m0 == null ? '' : cls(m0)}">${m0 == null ? 'n/a' : lb(m0)}</b><span>Margin, ${yL}</span></div><div><b>${esc(last(W[0]))}</b><span>${W[1] === 'D' ? 'Democrat' : W[1] === 'R' ? 'Republican' : 'Winner'}, ${yL}</span></div><div><b>${N(last0.t)}</b><span>votes in the race, ${yL}</span></div>${tuL ? `<div><b>${D.ys[tuL].tu.toFixed(1)}%</b><span>est. turnout, ${tuL}</span></div>` : ''}</div></section>
     <section class="tx-sec"><h2>This district and Texas</h2><p class="sub">Margin in this district’s race each election, against the top-of-ticket margin for Texas. Up is more Democratic. Gaps are years with no Democrat or no Republican on the ballot, or no result on record.</p><div id="lc"></div><div class="tx-key"><span><i></i>${nm} District ${n}</span><span><i class="t"></i>Texas</span></div></section>
+    ${hasTu ? `<section class="tx-sec"><h2>Turnout</h2><p class="sub">Estimated share of registered voters who cast a ballot in each November election, in this district and across Texas. Texas does not publish registration by legislative district, so this is built from the counties the district covers (see the note below).</p><div id="tc"></div><div class="tx-key"><span><i></i>${nm} District ${n}</span><span><i class="t"></i>Texas</span></div></section>` : ''}
     <section class="tx-sec"><h2>Election by election</h2><p class="sub">Every November race on record for this district, starting with ${yL}. Tap a year to open or close it. Blue is the Democrat, red is the Republican, other colors are third parties.</p>
-      ${ys.map((y, i) => `<details class="tx-yr"${i === 0 ? ' open' : ''}><summary><b>${y}</b><span>${sm(y)}</span></summary>${bar(D.ys[y])}${lines(D.ys[y])}${D.ys[y].s ? '<p class="note">Special election for an unexpired term.</p>' : ''}</details>`).join('')}
+      ${ys.map((y, i) => `<details class="tx-yr"${i === 0 ? ' open' : ''}><summary><b>${y}</b><span>${sm(y)}</span></summary>${D.ys[y].tu != null ? `<p class="note" style="margin:0 0 .4rem">Estimated turnout: <b>${D.ys[y].tu.toFixed(1)}%</b> of registered voters</p>` : ''}${bar(D.ys[y])}${lines(D.ys[y])}${D.ys[y].s ? '<p class="note">Special election for an unexpired term.</p>' : ''}</details>`).join('')}
       ${anyInf ? '<p class="note">† The state’s 2020, 2022 and 2024 canvass files do not list party. Party for those candidates comes from their other races and the filer lists, and a few seats where it could not be confirmed are shown in gray.</p>' : ''}</section>
     <section class="tx-sec"><p class="sub">${prev}${prev && nxt ? ' · ' : ''}${nxt}${(prev || nxt) ? ' · ' : ''}<a href="${ROOT}texas/index.html#districts">All ${nm} districts ›</a>${D.money ? ` · <a href="${ROOT}${D.money}"><b>Campaign money in this district ›</b></a>` : ''}</p></section>
-    <section class="notes"><p><b>How to read this.</b> Margin is Democratic minus Republican, as a share of the two-party vote. ${NOTE} Races: Texas Secretary of State county results, added up by district. Counties shown are those with votes in the district’s most recent race.</p></section>`;
+    <section class="notes"><p><b>How to read this.</b> Margin is Democratic minus Republican, as a share of the two-party vote. ${NOTE} Races: Texas Secretary of State county results, added up by district. ${hasTu ? 'Turnout is an estimate: for each county in the district, its turnout (ballots cast over registered voters, from the Secretary of State’s county figures), weighted by how much of the county’s vote falls in the district. It is close for districts built from whole counties and rougher where a big county is split among many districts; 2020, 2022 and 2024 registration is estimated from the statewide totals.' : ''} Counties shown are those with votes in the district’s most recent race.</p></section>`;
+    if (hasTu) app.querySelector('#tc').appendChild(chart([{ name: 'Texas', v: D.tt, cls: 'lt' }, { name: `District ${n}`, v: tu, cls: 'ln' }], { pct: 1, label: `${nm} District ${n} estimated turnout, 2000 to 2026`, races: years.map(() => 'Estimated turnout') }));
     app.querySelector('#lc').appendChild(chart([{ name: 'Texas', v: S.m, cls: 'lt' }, { name: `District ${n}`, v: dist, cls: 'ln' }], { label: `${nm} District ${n} margin, 2000 to 2026`, races: years.map((y, i) => D.ys[y] ? `${nm} race` : 'No race on record') }));
   }
   D.page === 'home' ? home() : D.page === 'district' ? district() : county();
