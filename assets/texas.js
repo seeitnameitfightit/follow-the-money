@@ -388,8 +388,13 @@
       const vx = Math.max(0, Math.min(Dd.w - vw, (b[0] + b[2]) / 2 - vw / 2)), vy = Math.max(0, Math.min(Dd.h - vh, (b[1] + b[3]) / 2 - vh / 2));
       const fill = m0 == null ? 'var(--ink-3)' : col(m0);
       const others = Object.keys(Dd.d).filter(k => +k !== n && (() => { const q = Dd.b[k]; return q[2] >= vx && q[0] <= vx + vw && q[3] >= vy && q[1] <= vy + vh; })());
+      // put the Texas locator in the corner of the map that the district (and its neighbors' bulk) covers least; if every corner is covered, set it below the map
+      const fw = .27, fh = Math.min(.5, fw * (B.h / B.w) * 1.5), cr = { 'right:8px;bottom:8px': [1 - fw, 1 - fh, 1, 1], 'left:8px;bottom:8px': [0, 1 - fh, fw, 1], 'right:8px;top:8px': [1 - fw, 0, 1, fh], 'left:8px;top:8px': [0, 0, fw, fh] };
+      const mb = [(b[0] - vx) / vw, (b[1] - vy) / vh, (b[2] - vx) / vw, (b[3] - vy) / vh], ov = r => Math.max(0, Math.min(r[2], mb[2]) - Math.max(r[0], mb[0])) * Math.max(0, Math.min(r[3], mb[3]) - Math.max(r[1], mb[1]));
+      const best = Object.entries(cr).map(([k, r]) => [k, ov(r)]).sort((p, q) => p[1] - q[1])[0], below = best[1] > 0;
+      const inPos = below ? 'position:static;display:block;margin:8px auto 8px;width:150px' : best[0];
       box.innerHTML = `<svg viewBox="${vx.toFixed(0)} ${vy.toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}" role="img" aria-label="Map of ${nm} District ${n}"><g class="dm-o">${others.map(k => `<path d="${Dd.d[k]}"><title>District ${k}</title></path>`).join('')}</g><g class="dm-c">${Object.values(B.k).map(p => `<path d="${p}"/>`).join('')}</g><path class="dm-me" d="${me}" style="fill:${fill}"/></svg>
-        <svg class="dm-in" viewBox="0 0 ${B.w} ${B.h}" aria-hidden="true"><path class="dm-s" d="${B.s}"/><path class="dm-me" d="${me}" style="fill:${fill}"/><rect class="dm-r" x="${vx.toFixed(0)}" y="${vy.toFixed(0)}" width="${vw.toFixed(0)}" height="${vh.toFixed(0)}"/></svg>`;
+        <svg class="dm-in" style="${inPos}" viewBox="0 0 ${B.w} ${B.h}" aria-hidden="true"><path class="dm-s" d="${B.s}"/><path class="dm-me" d="${me}" style="fill:${fill}"/><rect class="dm-r" x="${vx.toFixed(0)}" y="${vy.toFixed(0)}" width="${vw.toFixed(0)}" height="${vh.toFixed(0)}"/></svg>`;
     })();
     if (hasTu) app.querySelector('#tc').appendChild(chart([{ name: 'Texas', v: D.tt, cls: 'lt' }, { name: `District ${n}`, v: tu, cls: 'ln' }], { pct: 1, label: `${nm} District ${n} estimated turnout, 2000 to 2026`, races: years.map(() => 'Estimated turnout') }));
     app.querySelector('#lc').appendChild(chart([{ name: 'Texas', v: S.m, cls: 'lt' }, { name: `District ${n}`, v: dist, cls: 'ln' }], { label: `${nm} District ${n} margin, 2000 to 2026`, races: years.map((y, i) => D.ys[y] ? `${nm} race` : 'No race on record') }));
