@@ -599,7 +599,7 @@
       const y = P.years[yi], race = P.race[yi], own = ownOn();
       if (isCounty) { svg.classList.toggle('pm-own-on', own);
         if (own) { const k = T.ys[y], S = T.sets[k]; OV = {}; T.od[y].forEach((r, i) => { OV[S.ids[i]] = r && r[2] + r[3] >= 30 ? [Math.round((r[3] - r[2]) / (r[3] + r[2]) * 1000) / 10, r[0] > 0 && r[1] <= r[0] ? Math.round(100 * r[1] / r[0]) : null] : r ? [null, r[0] > 0 && r[1] <= r[0] ? Math.round(100 * r[1] / r[0]) : null] : null; });
-          if (ownKey !== k) { let g = svg.querySelector('.pm-own'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'pm-own'); svg.insertBefore(g, svg.querySelector('.pm-county')); }
+          if (ownKey !== k) { let g = svg.querySelector('.pm-own'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'pm-own'); g.setAttribute('transform', `scale(${P.w / T.w})`); svg.insertBefore(g, svg.querySelector('.pm-county')); }
             g.innerHTML = S.ids.map((id, i) => `<path class="pm-p" data-p="${id}" d="${S.p[i]}"/>`).join(''); ownKey = k; } }
         const g = svg.querySelector('.pm-own'); if (g) g.style.display = own ? '' : 'none'; if (hot && own && !OV[hot.p]) hot = null; }
       svg.querySelectorAll(own ? '.pm-own .pm-p' : '.pm-bg .pm-p, .pm-fg .pm-p').forEach(e => { e.style.fill = col(e.dataset.p); });
