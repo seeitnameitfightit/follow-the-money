@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""Turn legislature/tx90_bills.csv into legislature/index.html."""
+import csv, datetime as dt, json, os, re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# district, name, party, chamber of the bill, author strings as the Legislature writes them
+DELEGATION = [
+    ("SD 9", "Taylor Rehmet", "D", "S", ["Rehmet"]),
+    ("SD 10", "Phil King", "R", "S", ["King"]),
+    ("SD 12", "Tan Parker", "R", "S", ["Parker"]),
+    ("SD 22", "David Cook", "R", "S", ["Cook, David"]),
+    ("SD 23", "Royce West", "D", "S", ["West"]),
+    ("HD 90", "Ramon Romero Jr.", "D", "H", ["Romero"]),
+    ("HD 91", "David Lowe", "R", "H", ["Lowe"]),
+    ("HD 92", "Salman Bhojani", "D", "H", ["Bhojani"]),
+    ("HD 93", "Vacant (special election Feb. 2)", "", "H", []),
+    ("HD 94", "Katie O'Brien Duzan", "D", "H", ["O'Brien Duzan", "Duzan"]),
+    ("HD 95", "Nicole Collier", "D", "H", ["Collier"]),
+    ("HD 96", "Ebony Turner", "D", "H", ["Turner"]),
+    ("HD 97", "Beth Llewellyn McLaughlin", "D", "H", ["McLaughlin, Beth", "Llewellyn McLaughlin"]),
+    ("HD 98", "Armin Mizani", "R", "H", ["Mizani"]),
+    ("HD 99", "Charlie Geren", "R", "H", ["Geren"]),
+    ("HD 101", "Junior Ezeonu", "D", "H", ["Ezeonu"]),
+]
+STAGES = ["Filed", "In committee", "Out of committee", "Passed one chamber", "Passed both", "Law / adopted", "Vetoed"]
+
+# topic name -> pattern searched in the caption. Add your own lines here.
+TOPICS = {
+    "Education savings accounts (vouchers)": r"education savings account",
+    "Medicaid expansion": r"eligibility for medicaid|medicaid to certain individuals|medicaid expansion",
+    "Data centers": r"data center",
+    "Property tax and appraisal": r"ad valorem|apprais",
+    "Minimum wage": r"minimum wage",
+    "Abortion": r"abortion",
+    "Elections and voting": r"\b(elections?|voting|voters?|ballots?)\b",
+    "Diversity, equity and inclusion": r"diversity, equity",
+}
+
+def similar_key(caption):
+    """Same key = captions that differ only in small wording (repeal of / repealing)."""
+    t = caption.lower().replace("\u2019", "'").rstrip(". ")
+    t = re.sub(r"\brepeal of\b", "repealing", t)
+    t = re.sub(r"\btexas' |\b(the|certain)\b ?", "", t)
+    return " ".join(t.split())
+
+def group_bills(bills):
+    """Bills share a group if the Legislature lists them as Identical or Duplicate,
+    or if their captions are near-identical."""
+    parent = {b["b"]: b["b"] for b in bills}
+    def root(n):
+        while parent[n] != n:
+            parent[n] = parent[parent[n]]
+            n = parent[n]
+        return n
+    by_caption = {}
+    for b in bills:
+        first = by_caption.setdefault(b["q"], b["b"])
+        parent[root(b["b"])] = root(first)
+        for entry in b["cm"].split(" | "):
+            other, how = entry.split(" by ")[0].strip(), entry.rsplit(",", 1)[-1].strip()
+            if how in ("Identical", "Duplicate") and other in parent:
+                parent[root(b["b"])] = root(other)
+    for b in bills:
+        b["q"] = root(b["b"])
+
+# Session calendar. "expected" = not on the published calendar; worked out from the
+# day-of-session limits in past House rules. Check after the 90th adopts its rules.
+CALENDAR = [
+    ("2027-01-12", "Session opens. Governor's emergency items can be passed at any time", False),
+    ("2027-01-19", "Inauguration Day: Gov. Hinojosa takes office", False),
+    ("2027-03-12", "Day 60: last day to file most bills", False),
+    ("2027-03-13", "Day 61: floor votes on non-emergency bills can begin", False),
+    ("2027-05-10", "House committees: last day to report House bills", True),
+    ("2027-05-13", "House: last 2nd reading of House bills", True),
+    ("2027-05-14", "House: last day to pass House bills", False),
+    ("2027-05-20", "Practical: Senate bills need to reach the House by now", True),
+    ("2027-05-22", "House committees: last day to report Senate bills", True),
+    ("2027-05-25", "House: last 2nd reading of Senate bills", True),
+    ("2027-05-26", "Last day to pass Senate bills (House) and any bill (Senate)", False),
+    ("2027-05-30", "Last day to adopt conference reports", False),
+    ("2027-05-31", "Session ends (sine die)", False),
+    ("2027-06-20", "Governor's deadline to sign or veto", False),
+]
+
+def next_deadline(bill, g, house_reported):
+    """The next date this bill has to beat, as (date, what it must do). None if nothing applies."""
+    kind = bill.split()[0]
+    if kind not in ("HB", "SB", "HJR", "SJR") or g >= 4:
+        return None
+    if kind.startswith("H"):
+        if g <= 1: return ("2027-05-10", "get out of House committee")
+        if g == 2: return ("2027-05-14", "pass the House")
+        return ("2027-05-26", "pass the Senate")
+    if g < 3: return ("2027-05-26", "pass the Senate")
+    if not house_reported: return ("2027-05-22", "get out of House committee")
+    return ("2027-05-26", "pass the House")
+
+# Formally the Senate has until May 26, but a Senate bill arriving in the House
+# on or after the 130th day (May 21) has no realistic path through it.
+PRACTICAL = "2027-05-20"
+
+def practical_date(bill, g):
+    return PRACTICAL if bill.split()[0] in ("SB", "SJR") and g < 3 else ""
+
+def stage(x):
+    last = x["last_action"].lower()
+    st = (x["house_committee_status"] + " " + x["senate_committee_status"]).lower()
+    if "vetoed" in last: return 6
+    if "effective" in last or "filed with the secretary of state" in last or "signed by the governor" in last: return 5
+    if "sent to the governor" in last or "sent to the comptroller" in last: return 4
+    if "passed" in last or "engross" in last or "received from the" in last: return 3
+    if "out of committee" in st or "reported" in st: return 2
+    if x["house_committee"] or x["senate_committee"]: return 1
+    return 0
+
+def iso(s):
+    try: return dt.datetime.strptime(s.split()[0], "%m/%d/%Y").date().isoformat()
+    except (ValueError, IndexError): return ""
+
+def main():
+    with open(os.path.join(HERE, "..", "legislature", "tx90_bills.csv"), encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    bills = []
+    for x in rows:
+        authors = [a.strip() for a in x["authors"].split("|") if a.strip()]
+        mine = []
+        for i, (_, _, _, ch, keys) in enumerate(DELEGATION):
+            if x["bill"].startswith(ch) and any(k in authors for k in keys):
+                mine.append(i)
+        names = {k: [a.strip() for a in x[k].split("|") if a.strip()] for k in ("coauthors", "sponsors", "cosponsors")}
+        other = "S" if x["bill"].startswith("H") else "H"
+        joined = []
+        for i, (_, _, _, ch, keys) in enumerate(DELEGATION):
+            who = names["coauthors"] if x["bill"].startswith(ch) else (names["sponsors"] + names["cosponsors"] if ch == other else [])
+            if i not in mine and any(k in who for k in keys):
+                joined.append(i)
+        coms = []
+        for side in ("house", "senate"):
+            if x[f"{side}_committee"]:
+                vote = x[f"{side}_committee_vote"]
+                parts = [x[f"{side}_committee"], x[f"{side}_committee_status"], "" if vote in ("", "0-0") else "vote " + vote]
+                coms.append(side.title() + " committee: " + " · ".join(p for p in parts if p))
+        subs = [s.rsplit(" (", 1)[0].strip() for s in x["subjects"].split("; ") if s.strip()]
+        action = x["last_action"].split(" ", 1)
+        g = int(x["stage"]) if x.get("stage") else stage(x)
+        nd = next_deadline(x["bill"], g, x["house_committee_status"] == "Out of committee")
+        bills.append({
+            "b": x["bill"], "c": x["caption"], "q": similar_key(x["caption"]),
+            "t": [n for n, pat in TOPICS.items() if re.search(pat, x["caption"], re.I)], "a": authors, "m": mine, "s": subs,
+            "j": joined, "co": names["coauthors"], "sp": names["sponsors"], "cs": names["cosponsors"],
+            "cm": x["companions"], "k": coms, "g": g, "nd": nd, "p": practical_date(x["bill"], g), "d": iso(x["last_action"]), "l": action[-1],
+            "u": x["text_url"].replace("http://", "https://", 1) if x["text_url"].startswith("http://capitol.texas.gov/") else "",
+        })
+    group_bills(bills)
+    asof = max((iso(x["file_updated"]) for x in rows), default="")
+    for b in bills:
+        b["x"] = bool(b["nd"]) and asof > b["nd"][0]
+        b["r"] = bool(b["p"]) and asof > b["p"] and not b["x"]
+    by_id = {b["b"]: b for b in bills}
+    for b in bills:
+        b["alive"] = ""
+        if b["x"]:
+            for entry in b["cm"].split(" | "):
+                other = entry.split(" by ")[0].strip()
+                if entry.rsplit(",", 1)[-1].strip() in ("Identical", "Duplicate") and other in by_id and not by_id[other]["x"]:
+                    b["alive"] = other
+                    break
+    bills.sort(key=lambda b: (b["d"], b["b"]), reverse=True)
+    data = {
+        "asof": max((iso(x["file_updated"]) for x in rows), default=""),
+        "members": [{"d": d, "n": n, "p": p} for d, n, p, _, _ in DELEGATION],
+        "stages": STAGES, "cal": CALENDAR, "topics": list(TOPICS), "bills": bills,
+    }
+    blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    with open(os.path.join(HERE, "..", "legislature", "index.html"), "w", encoding="utf-8") as fh:
+        fh.write(PAGE.replace("__DATA__", blob))
+    print(f"legislature/index.html: {len(bills)} bills, {sum(1 for b in bills if b['m'])} by the Tarrant delegation")
+
+PAGE = r"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Texas 90th Legislature Bill Tracker · See It. Name It. Fight It.</title>
+<meta name="description" content="Bills filed in the Texas 90th Legislature: what is moving, who filed it, and the deadlines it has to beat, with the Tarrant County delegation up front.">
+<meta property="og:title" content="Texas 90th Legislature Bill Tracker"><meta property="og:type" content="website"><meta property="og:url" content="https://data.seeitnameitfightit.com/legislature/">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@600;700&family=Libre+Franklin:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../assets/style.css"><script src="../assets/nav.js?v=f1de2f26" defer></script>
+<meta name="claude:search" content="A mockup tracker of bills filed in the Texas 90th Legislature. Filter by Tarrant County legislator, stage, subject or keyword. A card list with filter buttons.">
+<style>
+:root{--card:var(--surface);--mut:var(--ink-2);--line:var(--rule);--acc:#9a3412;--d:var(--dem);--r:var(--rep)}
+@media(prefers-color-scheme:dark){:root{--acc:#f59e66}}
+main{max-width:880px;margin:auto;padding:20px 14px 60px}h1{margin:6px 0 4px}
+.mut{color:var(--mut);font-size:13px}
+button,select,input{font:inherit;font-family:var(--body);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+button{cursor:pointer}button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.bar>input{flex:1 1 220px}.bar>select{flex:1 1 160px;max-width:100%}
+#members{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+#members button{text-align:left;border-left:4px solid var(--line)}#members .D{border-left-color:var(--d)}#members .R{border-left-color:var(--r)}
+#members b{display:block;font-size:20px}
+#stages button{font-size:13px;padding:5px 9px}
+article{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0}
+article a,article strong{color:var(--acc);font-weight:700;text-decoration:none}
+article p{margin:5px 0}details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}summary{cursor:pointer}
+.due{font-size:13px;font-weight:600}.risk{font-size:13px;font-weight:700;color:var(--acc)}.miss{font-size:13px;font-weight:700;color:var(--r)}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 8px;font-size:12px;color:var(--mut);margin:2px 3px 0 0}
+</style></head><body><main>
+<p class="crumb"><a href="../index.html">Home</a> › Legislature</p>
+<h1>Texas 90th Legislature Bill Tracker</h1>
+<div class="mut" id="asof"></div>
+<details id="cal"><summary id="next"></summary><div id="dates"></div></details>
+<div class="bar"><button id="tar" aria-pressed="true">Tarrant delegation</button><button id="all" aria-pressed="false">All bills</button></div>
+<div id="members"></div>
+<div class="bar" id="stages"></div>
+<div class="bar"><input id="q" type="search" placeholder="Search caption, bill number or author" aria-label="Search"><select id="top" aria-label="Topic"></select><select id="sub" aria-label="Subject"></select></div>
+<div class="bar"><button id="grp" aria-pressed="false">Group similar bills</button><button id="dead" aria-pressed="false">Missed a deadline</button><button id="risk" aria-pressed="false">At risk</button></div>
+<div class="mut" id="count"></div><div id="list"></div>
+<div class="bar"><button id="more">Show more</button></div>
+<p class="mut"><a href="tx90_bills.csv" download>Download all bills (CSV)</a></p>
+</main><script>
+const D=__DATA__,$=id=>document.getElementById(id);
+let tar=true,mem=null,st=null,shown=50,grp=false,dead=false,risk=false;
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const day=s=>s?new Date(s+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric"}):"";
+$("asof").textContent="Source: Texas Legislative Council FTP, checked daily; latest change "+day(D.asof)+". Not an official record.";
+const subs={};D.bills.forEach(b=>b.s.forEach(s=>subs[s]=(subs[s]||0)+1));
+$("sub").append(new Option("All subjects",""),...Object.keys(subs).sort().map(s=>new Option(s+" ("+subs[s]+")",s)));
+$("top").append(new Option("All topics",""),...D.topics.map(t=>new Option(t+" ("+D.bills.filter(b=>b.t.includes(t)).length+")",t)));
+const now=new Date(),today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+const left=s=>Math.round((Date.parse(s)-today)/864e5);
+const inDays=n=>n===0?"today":n===1?"tomorrow":n+" days";
+const upcoming=D.cal.find(c=>left(c[0])>=0);
+$("next").textContent=upcoming?upcoming[1]+": "+inDays(left(upcoming[0])):"Session calendar";
+$("dates").append(...D.cal.map(c=>el("div",day(c[0])+" · "+c[1]+(c[2]?" (expected)":"")+(left(c[0])<0?" · passed":" · "+inDays(left(c[0]))),"mut")));
+function draw(){
+  const q=$("q").value.trim().toLowerCase(),s=$("sub").value,tp=$("top").value;
+  const base=D.bills.filter(b=>(!tar||b.m.length||b.j.length)&&(mem==null||b.m.includes(mem)||b.j.includes(mem))&&(!s||b.s.includes(s))&&(!tp||b.t.includes(tp))&&(!q||(b.b+" "+b.c+" "+[...b.a,...b.co,...b.sp,...b.cs].join(" ")).toLowerCase().includes(q)));
+  const hit=base.filter(b=>(st==null||b.g===st)&&(!dead||b.x)&&(!risk||b.r));
+  $("risk").textContent="At risk "+base.filter(b=>b.r).length;$("risk").setAttribute("aria-pressed",risk);
+  $("dead").textContent="Missed a deadline "+base.filter(b=>b.x).length;$("dead").setAttribute("aria-pressed",dead);
+  $("tar").setAttribute("aria-pressed",tar);$("all").setAttribute("aria-pressed",!tar);
+  $("members").replaceChildren(...(tar?D.members.map((m,i)=>{
+    const n=D.bills.filter(b=>b.m.includes(i)).length,x=el("button",null,m.p);
+    const nj=D.bills.filter(b=>b.j.includes(i)).length;
+    x.append(el("b",n),el("span",m.n),el("div",m.d+(m.p?" · "+m.p:""),"mut"));
+    if(nj)x.append(el("div","+"+nj+" joined","mut"));
+    x.setAttribute("aria-pressed",mem===i);x.onclick=()=>{mem=mem===i?null:i;shown=50;draw()};return x}):[]));
+  $("stages").replaceChildren(...D.stages.map((name,i)=>{
+    const x=el("button",name+" "+base.filter(b=>b.g===i).length);x.setAttribute("aria-pressed",st===i);
+    x.onclick=()=>{st=st===i?null:i;shown=50;draw()};return x}));
+  $("count").textContent=hit.length.toLocaleString()+" bills and resolutions";
+  const card=b=>{
+    const a=el("article"),h=el(b.u?"a":"strong",b.b);if(b.u){h.href=b.u;h.target="_blank";h.rel="noopener"}
+    const who=b.a.length>4?b.a.slice(0,4).join(", ")+" +"+(b.a.length-4):b.a.join(", ");
+    a.append(h,el("span"," · "+who,"mut"),el("p",b.c),el("div",D.stages[b.g]+" · "+b.l+" "+day(b.d),"mut"));
+    [["Coauthors",b.co],["Sponsors",b.sp],["Cosponsors",b.cs]].forEach(([t,v])=>{if(v.length)a.append(el("div",t+": "+(v.length>6?v.slice(0,6).join(", ")+" +"+(v.length-6):v.join(", ")),"mut"))});
+    if(b.cm)a.append(el("div","Companion: "+b.cm,"mut"));
+    b.k.forEach(k=>a.append(el("div",k,"mut")));
+    if(b.x)a.append(el("div","Missed deadline to "+b.nd[1]+" ("+day(b.nd[0])+")"+(b.alive?" · identical bill "+b.alive+" still alive":" · likely dead"),"miss"));
+    else if(b.r)a.append(el("div","At risk: not through the Senate by "+day(b.p)+", too late to be realistic in the House (formal deadline "+day(b.nd[0])+")","risk"));
+    else if(b.p&&left(b.p)>=0){const n=left(b.p);a.append(el("div",(n<2?inDays(n)[0].toUpperCase()+inDays(n).slice(1):n+" days")+" left to pass the Senate in practice ("+day(b.p)+"; formally "+day(b.nd[0])+")","due"))}
+    else if(b.nd){const n=left(b.nd[0]);a.append(el("div",n>=0?(n<2?inDays(n)[0].toUpperCase()+inDays(n).slice(1):n+" days")+" left to "+b.nd[1]+" ("+day(b.nd[0])+")":"Deadline of "+day(b.nd[0])+" has passed; pull fresh data","due"))}
+    const t=el("div");b.s.slice(0,3).forEach(x=>t.append(el("span",x,"tag")));a.append(t);return a};
+  let items,total;
+  if(grp){
+    const g=new Map();hit.forEach(b=>{if(!g.has(b.q))g.set(b.q,[]);g.get(b.q).push(b)});
+    const all=[...g.values()].sort((x,y)=>y.length-x.length);total=all.length;
+    items=all.slice(0,shown).map(v=>{
+      if(v.length===1)return card(v[0]);
+      const d=el("details"),m=el("summary");
+      m.append(el("strong",v.length+" bills"),el("span"," · "+v[0].c));
+      const nc=new Set(v.map(b=>b.c)).size;
+      if(nc>1)m.append(el("div","Linked bills with "+nc+" different captions","mut"));
+      d.append(m,...v.map(card));return d});
+    $("count").textContent+=" in "+total.toLocaleString()+" groups";
+  }else{total=hit.length;items=hit.slice(0,shown).map(card)}
+  $("grp").setAttribute("aria-pressed",grp);
+  $("list").replaceChildren(...items);
+  $("more").hidden=total<=shown;
+}
+$("tar").onclick=()=>{tar=true;shown=50;draw()};
+$("all").onclick=()=>{tar=false;mem=null;shown=50;draw()};
+$("risk").onclick=()=>{risk=!risk;shown=50;draw()};
+$("dead").onclick=()=>{dead=!dead;shown=50;draw()};
+$("grp").onclick=()=>{grp=!grp;shown=50;draw()};
+$("q").oninput=$("sub").onchange=$("top").onchange=()=>{shown=50;draw()};
+$("more").onclick=()=>{shown+=50;draw()};
+draw();
+</script></body></html>
+"""
+
+if __name__ == "__main__":
+    main()

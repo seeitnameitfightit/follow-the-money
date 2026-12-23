@@ -1,0 +1,32 @@
+name: Refresh bill tracker
+on:
+  schedule:
+    - cron: '17 11 * * *'   # 5:17 a.m. Central (6:17 in summer)
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: billtracker
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull bill histories from the Legislature's FTP
+        run: python3 billtracker/pull_bills.py
+      - name: Build the page
+        run: python3 billtracker/build_tracker.py
+      - name: Save and publish if anything changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add legislature
+          git diff --cached --quiet && { echo "No changes."; exit 0; }
+          git config user.name "bill-tracker"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Bill tracker refresh $(date -u +%F)"
+          git pull --rebase
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
