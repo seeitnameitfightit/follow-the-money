@@ -1,28 +1,18 @@
 #!/usr/bin/env python3
 """Turn legislature/tx90_bills.csv into legislature/index.html."""
+import unicodedata
 import csv, datetime as dt, json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # district, name, party, chamber of the bill, author strings as the Legislature writes them
-DELEGATION = [
-    ("SD 9", "Taylor Rehmet", "D", "S", ["Rehmet"]),
-    ("SD 10", "Phil King", "R", "S", ["King"]),
-    ("SD 12", "Tan Parker", "R", "S", ["Parker"]),
-    ("SD 22", "David Cook", "R", "S", ["Cook, David"]),
-    ("SD 23", "Royce West", "D", "S", ["West"]),
-    ("HD 90", "Ramon Romero Jr.", "D", "H", ["Romero"]),
-    ("HD 91", "David Lowe", "R", "H", ["Lowe"]),
-    ("HD 92", "Salman Bhojani", "D", "H", ["Bhojani"]),
-    ("HD 93", "Vacant (special election Feb. 2)", "", "H", []),
-    ("HD 94", "Katie O'Brien Duzan", "D", "H", ["O'Brien Duzan", "Duzan"]),
-    ("HD 95", "Nicole Collier", "D", "H", ["Collier"]),
-    ("HD 96", "Ebony Turner", "D", "H", ["Turner"]),
-    ("HD 97", "Beth Llewellyn McLaughlin", "D", "H", ["McLaughlin, Beth", "Llewellyn McLaughlin"]),
-    ("HD 98", "Armin Mizani", "R", "H", ["Mizani"]),
-    ("HD 99", "Charlie Geren", "R", "H", ["Geren"]),
-    ("HD 101", "Junior Ezeonu", "D", "H", ["Ezeonu"]),
-]
+# Every seat: [seat, name, party, author strings as the Legislature writes them, in Tarrant delegation].
+# Edit roster.json when a seat changes hands.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "roster.json"), encoding="utf-8") as _f:
+    ROSTER = json.load(_f)
+
+def norm(s):
+    return "".join(c for c in unicodedata.normalize("NFD", s) if not unicodedata.combining(c)).lower().replace("-", " ").strip()
 STAGES = ["Filed", "In committee", "Out of committee", "Passed one chamber", "Passed both", "Law / adopted", "Vetoed"]
 
 # topic name -> pattern searched in the caption. Add your own lines here.
@@ -122,19 +112,21 @@ def main():
     with open(os.path.join(HERE, "..", "legislature", "tx90_bills.csv"), encoding="utf-8-sig", newline="") as fh:
         rows = list(csv.DictReader(fh))
     bills = []
+    index, unknown = {"S": {}, "H": {}}, set()
+    for i, (seat, _, _, keys, _) in enumerate(ROSTER):
+        for k in keys:
+            index[seat[0]][norm(k)] = i
     for x in rows:
         authors = [a.strip() for a in x["authors"].split("|") if a.strip()]
-        mine = []
-        for i, (_, _, _, ch, keys) in enumerate(DELEGATION):
-            if x["bill"].startswith(ch) and any(k in authors for k in keys):
-                mine.append(i)
-        names = {k: [a.strip() for a in x[k].split("|") if a.strip()] for k in ("coauthors", "sponsors", "cosponsors")}
         other = "S" if x["bill"].startswith("H") else "H"
-        joined = []
-        for i, (_, _, _, ch, keys) in enumerate(DELEGATION):
-            who = names["coauthors"] if x["bill"].startswith(ch) else (names["sponsors"] + names["cosponsors"] if ch == other else [])
-            if i not in mine and any(k in who for k in keys):
-                joined.append(i)
+        ch = x["bill"][0]
+        own = index[ch]
+        mine = sorted({own[norm(a)] for a in authors if norm(a) in own})
+        unknown.update(f"{ch}: {a}" for a in authors if norm(a) not in own)
+        names = {k: [a.strip() for a in x[k].split("|") if a.strip()] for k in ("coauthors", "sponsors", "cosponsors")}
+        # coauthors sit in the bill's own chamber, sponsors and cosponsors in the other
+        hit = {own.get(norm(a)) for a in names["coauthors"]} | {index[other].get(norm(a)) for a in names["sponsors"] + names["cosponsors"]}
+        joined = sorted(i for i in hit if i is not None and i not in mine)
         coms = []
         for side in ("house", "senate"):
             if x[f"{side}_committee"]:
@@ -153,6 +145,8 @@ def main():
             "u": x["text_url"].replace("http://", "https://", 1) if x["text_url"].startswith("http://capitol.texas.gov/") else "",
         })
     group_bills(bills)
+    for a in sorted(unknown):
+        print(f"::warning::Author not matched to roster.json: {a}")
     asof = max((iso(x["file_updated"]) for x in rows), default="")
     for b in bills:
         b["x"] = bool(b["nd"]) and asof > b["nd"][0]
@@ -169,13 +163,13 @@ def main():
     bills.sort(key=lambda b: (b["d"], b["b"]), reverse=True)
     data = {
         "asof": max((iso(x["file_updated"]) for x in rows), default=""),
-        "members": [{"d": d, "n": n, "p": p} for d, n, p, _, _ in DELEGATION],
+        "members": [{"d": d, "n": n, "p": p, "t": t} for d, n, p, _, t in ROSTER],
         "stages": STAGES, "cal": CALENDAR, "topics": list(TOPICS), "bills": bills,
     }
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     with open(os.path.join(HERE, "..", "legislature", "index.html"), "w", encoding="utf-8") as fh:
         fh.write(PAGE.replace("__DATA__", blob))
-    print(f"legislature/index.html: {len(bills)} bills, {sum(1 for b in bills if b['m'])} by the Tarrant delegation")
+    print(f"legislature/index.html: {len(bills)} bills, {sum(1 for b in bills if any(ROSTER[i][4] for i in b['m']))} by the Tarrant delegation")
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -200,6 +194,12 @@ button{cursor:pointer}button[aria-pressed=true]{border-color:var(--acc);box-shad
 article{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0}
 article a,article strong{color:var(--acc);font-weight:700;text-decoration:none}
 article p{margin:5px 0}details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}summary{cursor:pointer}
+#roster summary{font-weight:700}
+#roster button{display:grid;grid-template-columns:58px 1fr 20px 70px;gap:8px;align-items:baseline;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:9px 4px}
+#roster button[aria-pressed=true]{box-shadow:inset 3px 0 0 var(--acc);background:var(--chip)}
+#roster button:disabled{cursor:default;color:var(--mut)}
+#roster .h{display:grid;grid-template-columns:58px 1fr 20px 70px;gap:8px;padding:8px 4px 4px}
+#roster .n{text-align:right;font-variant-numeric:tabular-nums}#roster .D{color:var(--d);font-weight:700}#roster .R{color:var(--r);font-weight:700}
 .due{font-size:13px;font-weight:600}.risk{font-size:13px;font-weight:700;color:var(--acc)}.miss{font-size:13px;font-weight:700;color:var(--r)}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 8px;font-size:12px;color:var(--mut);margin:2px 3px 0 0}
 </style></head><body><main>
@@ -209,6 +209,8 @@ article p{margin:5px 0}details{border:1px solid var(--line);border-radius:10px;p
 <details id="cal"><summary id="next"></summary><div id="dates"></div></details>
 <div class="bar"><button id="tar" aria-pressed="true">Tarrant delegation</button><button id="all" aria-pressed="false">All bills</button></div>
 <div id="members"></div>
+<div id="roster"></div>
+<div class="bar" id="picked" hidden></div>
 <div class="bar" id="stages"></div>
 <div class="bar"><input id="q" type="search" placeholder="Search caption, bill number or author" aria-label="Search"><select id="top" aria-label="Topic"></select><select id="sub" aria-label="Subject"></select></div>
 <div class="bar"><button id="grp" aria-pressed="false">Group similar bills</button><button id="dead" aria-pressed="false">Missed a deadline</button><button id="risk" aria-pressed="false">At risk</button></div>
@@ -230,19 +232,35 @@ const inDays=n=>n===0?"today":n===1?"tomorrow":n+" days";
 const upcoming=D.cal.find(c=>left(c[0])>=0);
 $("next").textContent=upcoming?upcoming[1]+": "+inDays(left(upcoming[0])):"Session calendar";
 $("dates").append(...D.cal.map(c=>el("div",day(c[0])+" · "+c[1]+(c[2]?" (expected)":"")+(left(c[0])<0?" · passed":" · "+inDays(left(c[0]))),"mut")));
+const nAuth=D.members.map(()=>0),nJoin=D.members.map(()=>0),rows=[];
+D.bills.forEach(b=>{b.m.forEach(i=>nAuth[i]++);b.j.forEach(i=>nJoin[i]++)});
+const pick=i=>{mem=mem===i?null:i;shown=50;draw()};
+[["Texas Senate","SD"],["Texas House","HD"]].forEach(([title,pre])=>{
+  const list=D.members.map((m,i)=>[m,i]).filter(([m])=>m.d.startsWith(pre));
+  const d=el("details"),head=el("div",null,"h mut");
+  head.append(el("span","Seat"),el("span","Legislator"),el("span",""),el("span","Bills filed","n"));
+  d.append(el("summary",title+" ("+list.length+" seats)"),head,...list.map(([m,i])=>{
+    const x=el("button");
+    x.append(el("span",m.d,"mut"),el("span",m.n),el("span",m.p,m.p),el("span",m.p?nAuth[i]:"","n"));
+    if(m.p){rows[i]=x;x.onclick=()=>{pick(i);if(mem===i)$("picked").scrollIntoView({behavior:"smooth"})}}else x.disabled=true;
+    return x}));
+  $("roster").append(d)});
 function draw(){
   const q=$("q").value.trim().toLowerCase(),s=$("sub").value,tp=$("top").value;
-  const base=D.bills.filter(b=>(!tar||b.m.length||b.j.length)&&(mem==null||b.m.includes(mem)||b.j.includes(mem))&&(!s||b.s.includes(s))&&(!tp||b.t.includes(tp))&&(!q||(b.b+" "+b.c+" "+[...b.a,...b.co,...b.sp,...b.cs].join(" ")).toLowerCase().includes(q)));
+  const base=D.bills.filter(b=>(mem!=null?b.m.includes(mem)||b.j.includes(mem):!tar||[...b.m,...b.j].some(i=>D.members[i].t))&&(!s||b.s.includes(s))&&(!tp||b.t.includes(tp))&&(!q||(b.b+" "+b.c+" "+[...b.a,...b.co,...b.sp,...b.cs].join(" ")).toLowerCase().includes(q)));
   const hit=base.filter(b=>(st==null||b.g===st)&&(!dead||b.x)&&(!risk||b.r));
   $("risk").textContent="At risk "+base.filter(b=>b.r).length;$("risk").setAttribute("aria-pressed",risk);
   $("dead").textContent="Missed a deadline "+base.filter(b=>b.x).length;$("dead").setAttribute("aria-pressed",dead);
   $("tar").setAttribute("aria-pressed",tar);$("all").setAttribute("aria-pressed",!tar);
   $("members").replaceChildren(...(tar?D.members.map((m,i)=>{
-    const n=D.bills.filter(b=>b.m.includes(i)).length,x=el("button",null,m.p);
-    const nj=D.bills.filter(b=>b.j.includes(i)).length;
-    x.append(el("b",n),el("span",m.n),el("div",m.d+(m.p?" · "+m.p:""),"mut"));
-    if(nj)x.append(el("div","+"+nj+" joined","mut"));
-    x.setAttribute("aria-pressed",mem===i);x.onclick=()=>{mem=mem===i?null:i;shown=50;draw()};return x}):[]));
+    if(!m.t)return null;
+    const x=el("button",null,m.p);
+    x.append(el("b",nAuth[i]),el("span",m.n),el("div",m.d+(m.p?" · "+m.p:""),"mut"));
+    if(nJoin[i])x.append(el("div","+"+nJoin[i]+" joined","mut"));
+    x.setAttribute("aria-pressed",mem===i);x.onclick=()=>pick(i);return x}).filter(Boolean):[]));
+  rows.forEach((x,i)=>x&&x.setAttribute("aria-pressed",mem===i));
+  $("picked").hidden=mem==null;
+  if(mem!=null){const m=D.members[mem],x=el("button","Showing "+m.n+" ("+m.d+") · clear ✕");x.onclick=()=>pick(mem);$("picked").replaceChildren(x)}
   $("stages").replaceChildren(...D.stages.map((name,i)=>{
     const x=el("button",name+" "+base.filter(b=>b.g===i).length);x.setAttribute("aria-pressed",st===i);
     x.onclick=()=>{st=st===i?null:i;shown=50;draw()};return x}));
