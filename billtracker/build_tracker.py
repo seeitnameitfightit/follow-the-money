@@ -182,6 +182,7 @@ PAGE = r"""<!DOCTYPE html>
 <title>Texas 90th Legislature Bill Tracker · See It. Name It. Fight It.</title>
 <meta name="description" content="Bills filed in the Texas 90th Legislature: what is moving, who filed it, and the deadlines it has to beat, with the Tarrant County delegation up front.">
 <meta property="og:title" content="Texas 90th Legislature Bill Tracker"><meta property="og:type" content="website"><meta property="og:url" content="https://data.seeitnameitfightit.com/legislature/">
+<meta property="og:site_name" content="See It. Name It. Fight It."><meta property="og:description" content="Which bills are moving, who filed them, and the deadlines they face."><meta property="og:image" content="https://data.seeitnameitfightit.com/assets/social/legislature.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The 90th session, bill by bill"><meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@600;700&family=Libre+Franklin:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="../assets/style.css"><script src="../assets/nav.js?v=f1de2f26" defer></script>
 <style>
