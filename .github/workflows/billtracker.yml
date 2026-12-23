@@ -3,6 +3,10 @@ on:
   schedule:
     - cron: '17 11 * * *'   # 5:17 a.m. Central (6:17 in summer)
   workflow_dispatch:
+  # A change to how the tracker looks rebuilds the page from the saved CSV, with no FTP pull.
+  push:
+    branches: [main]
+    paths: ['billtracker/**', '.github/workflows/billtracker.yml']
 permissions:
   contents: write
   pages: write
@@ -14,7 +18,10 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Pull bill histories from the Legislature's FTP
+        if: github.event_name != 'push'
         run: python3 billtracker/pull_bills.py
       - name: Build the page
         run: python3 billtracker/build_tracker.py
