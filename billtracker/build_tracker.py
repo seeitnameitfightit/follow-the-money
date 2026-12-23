@@ -184,7 +184,6 @@ PAGE = r"""<!DOCTYPE html>
 <meta property="og:title" content="Texas 90th Legislature Bill Tracker"><meta property="og:type" content="website"><meta property="og:url" content="https://data.seeitnameitfightit.com/legislature/">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@600;700&family=Libre+Franklin:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="../assets/style.css"><script src="../assets/nav.js?v=f1de2f26" defer></script>
-<meta name="claude:search" content="A mockup tracker of bills filed in the Texas 90th Legislature. Filter by Tarrant County legislator, stage, subject or keyword. A card list with filter buttons.">
 <style>
 :root{--card:var(--surface);--mut:var(--ink-2);--line:var(--rule);--acc:#9a3412;--d:var(--dem);--r:var(--rep)}
 @media(prefers-color-scheme:dark){:root{--acc:#f59e66}}
