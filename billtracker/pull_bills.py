@@ -41,6 +41,22 @@ def furthest_stage(actions):
             best = max(best, 1)
     return best
 
+def hearings(actions):
+    """Public hearings in the history as "H 3/4/2027", dropping ones later cancelled.
+    The history carries the hearing date, not the time or room."""
+    out, last = [], {}
+    for a in actions:
+        ch = (a.findtext("actionNumber") or "")[:1]
+        d = (a.findtext("description") or "").lower()
+        if d.startswith("scheduled for"):
+            item = f"{ch} {a.findtext('date')}" if "public hearing" in d else None
+            last[ch] = item
+            if item and item not in out:
+                out.append(item)
+        elif "cancel" in d and last.get(ch) in out:
+            out.remove(last.pop(ch))
+    return "; ".join(out)
+
 def parse(data):
     r = ET.fromstring(data)
     def text(tag):
@@ -66,6 +82,7 @@ def parse(data):
         "filed_date": next((a.findtext("date") for a in actions if (a.findtext("description") or "") == "Filed"), ""),
         "action_count": len(actions),
         "stage": furthest_stage(actions),
+        "hearings": hearings(actions),
         **com,
         "subjects": joined("subjects"),
         "companions": "; ".join(t.strip() for e in r.findall("companions") for t in e.itertext() if t.strip()),

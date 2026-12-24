@@ -138,7 +138,14 @@ def main():
         action = x["last_action"].split(" ", 1)
         g = int(x["stage"]) if x.get("stage") else stage(x)
         nd = next_deadline(x["bill"], g, x["house_committee_status"] == "Out of committee")
+        heard = []
+        for item in (x.get("hearings") or "").split("; "):
+            side, _, when = item.partition(" ")
+            if side in ("H", "S") and iso(when):
+                side = "House" if side == "H" else "Senate"
+                heard.append([iso(when), side, x[f"{side.lower()}_committee"]])
         bills.append({
+            "h": heard,
             "b": x["bill"], "c": x["caption"], "q": similar_key(x["caption"]),
             "t": [n for n, pat in TOPICS.items() if re.search(pat, x["caption"], re.I)], "a": authors, "m": mine, "s": subs,
             "j": joined, "co": names["coauthors"], "sp": names["sponsors"], "cs": names["cosponsors"],
@@ -206,25 +213,38 @@ article p{margin:5px 0}details{border:1px solid var(--line);border-radius:10px;p
 #picked{align-items:center}
 #roster .n{text-align:right;font-variant-numeric:tabular-nums}#roster .D{color:var(--d);font-weight:700}#roster .R{color:var(--r);font-weight:700}
 .due{font-size:13px;font-weight:600}.risk{font-size:13px;font-weight:700;color:var(--acc)}.miss{font-size:13px;font-weight:700;color:var(--r)}
+.hear{font-size:13px;font-weight:700;color:var(--d)}
+#grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0}
+#grid>span{text-align:center}#grid button{padding:4px 0;min-height:48px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:14px}
+#grid button.key{background:var(--chip);border-color:var(--acc);font-weight:700}#grid button.now{text-decoration:underline}
+#grid small{font-size:11px;font-weight:700;color:var(--d);line-height:1.1}#grid i{width:6px;height:6px;border-radius:50%;background:var(--acc)}
+.month{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+#day p{margin:8px 0 2px}#day .item{margin:4px 0 4px 10px;font-size:14px}#day a,#day .item b{color:var(--acc);font-weight:700;text-decoration:none}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 8px;font-size:12px;color:var(--mut);margin:2px 3px 0 0}
 </style></head><body><main>
 <p class="crumb"><a href="../index.html">Home</a> › Legislature</p>
 <h1>Texas 90th Legislature Bill Tracker</h1>
 <div class="mut" id="asof"></div>
-<details id="cal"><summary id="next"></summary><div id="dates"></div></details>
+<details id="cal"><summary id="next"></summary>
+<div class="month"><button id="prev" aria-label="Previous month">‹</button><strong id="mon"></strong><button id="nextm" aria-label="Next month">›</button></div>
+<div id="grid"></div>
+<div class="mut">Dot = session date. Number = bills set for a public hearing, following your filters below. Tap a day.</div>
+<div id="day" aria-live="polite"></div>
+<details><summary>All session dates</summary><div id="dates"></div></details>
+</details>
 <div class="bar"><button id="tar" aria-pressed="true">Tarrant delegation</button><button id="all" aria-pressed="false">All bills</button></div>
 <div id="members"></div>
 <div id="roster"></div>
 <div class="bar" id="picked" hidden></div>
 <div class="bar" id="stages"></div>
 <div class="bar"><input id="q" type="search" placeholder="Search caption, bill number or author" aria-label="Search"><select id="top" aria-label="Topic"></select><select id="sub" aria-label="Subject"></select></div>
-<div class="bar"><button id="grp" aria-pressed="false">Group similar bills</button><button id="dead" aria-pressed="false">Missed a deadline</button><button id="risk" aria-pressed="false">At risk</button></div>
+<div class="bar"><button id="grp" aria-pressed="false">Group similar bills</button><button id="dead" aria-pressed="false">Missed a deadline</button><button id="risk" aria-pressed="false">At risk</button><button id="hrg" aria-pressed="false">Hearing scheduled</button></div>
 <div class="mut" id="count"></div><div id="list"></div>
 <div class="bar"><button id="more">Show more</button></div>
 <p class="mut"><a href="tx90_bills.csv" download>Download all bills (CSV)</a></p>
 </main><script>
 const D=__DATA__,$=id=>document.getElementById(id);
-let tar=true,mem=null,st=null,shown=50,grp=false,dead=false,risk=false;
+let tar=true,mem=null,st=null,shown=50,grp=false,dead=false,risk=false,hrg=false,month=null,sel=null;
 const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
 const day=s=>s?new Date(s+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric"}):"";
 $("asof").textContent="Source: Texas Legislative Council FTP, checked daily; latest change "+day(D.asof)+". Not an official record.";
@@ -235,7 +255,40 @@ const now=new Date(),today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate
 const left=s=>Math.round((Date.parse(s)-today)/864e5);
 const inDays=n=>n===0?"today":n===1?"tomorrow":n+" days";
 const upcoming=D.cal.find(c=>left(c[0])>=0);
-$("next").textContent=upcoming?upcoming[1]+": "+inDays(left(upcoming[0])):"Session calendar";
+$("next").textContent=upcoming?"Calendar · "+upcoming[1]+": "+inDays(left(upcoming[0])):"Session calendar";
+const todayIso=new Date(today).toISOString().slice(0,10);
+const ahead=b=>b.h.filter(h=>h[0]>=todayIso).sort();
+const firstDate=[...D.cal.map(c=>c[0]),...D.bills.flatMap(b=>b.h.map(h=>h[0]))].filter(d=>d>=todayIso).sort()[0]||todayIso;
+month=firstDate.slice(0,7);
+const move=n=>{const [y,m]=month.split("-").map(Number);month=new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7);sel=null;draw()};
+$("prev").onclick=()=>move(-1);$("nextm").onclick=()=>move(1);
+const long=s=>new Date(s+"T12:00").toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
+function calendar(list){
+  const byDay={};list.forEach(b=>b.h.forEach(h=>{(byDay[h[0]]=byDay[h[0]]||[]).push([b,h])}));
+  const [y,m]=month.split("-").map(Number);
+  $("mon").textContent=new Date(y,m-1,1).toLocaleDateString("en-US",{month:"long",year:"numeric"});
+  const cells=["S","M","T","W","T","F","S"].map(d=>el("span",d,"mut"));
+  for(let i=0;i<new Date(y,m-1,1).getDay();i++)cells.push(el("span"));
+  for(let n=1;n<=new Date(y,m,0).getDate();n++){
+    const d=month+"-"+String(n).padStart(2,"0"),keys=D.cal.filter(c=>c[0]===d),set=new Set((byDay[d]||[]).map(v=>v[0].b)).size;
+    const x=el("button",null,(keys.length?"key":"")+(d===todayIso?" now":""));
+    x.append(el("span",n));if(keys.length)x.append(el("i"));if(set)x.append(el("small",set));
+    x.setAttribute("aria-pressed",sel===d);
+    x.setAttribute("aria-label",long(d)+(keys.length?", "+keys.map(c=>c[1]).join(", "):"")+(set?", "+set+" bills set for hearing":""));
+    x.onclick=()=>{sel=sel===d?null:d;draw()};cells.push(x)}
+  $("grid").replaceChildren(...cells);
+  const out=[];
+  if(sel){
+    out.push(el("p",long(sel)));out[0].style.fontWeight=700;
+    D.cal.filter(c=>c[0]===sel).forEach(c=>out.push(el("div",c[1]+(c[2]?" (expected)":""),"due")));
+    const g=new Map();(byDay[sel]||[]).forEach(([b,h])=>{const k=h[1]+(h[2]?" "+h[2]:" committee");if(!g.has(k))g.set(k,[]);g.get(k).push(b)});
+    [...g.keys()].sort().forEach(k=>{out.push(el("p",k+" · public hearing"));g.get(k).forEach(b=>{
+      const r=el("div",null,"item"),h=el(b.u?"a":"b",b.b);if(b.u){h.href=b.u;h.target="_blank";h.rel="noopener"}
+      r.append(h,el("span"," · "+b.c));out.push(r)})});
+    if(out.length===1)out.push(el("div","Nothing on this day.","mut"));
+  }
+  $("day").replaceChildren(...out);
+}
 $("dates").append(...D.cal.map(c=>el("div",day(c[0])+" · "+c[1]+(c[2]?" (expected)":"")+(left(c[0])<0?" · passed":" · "+inDays(left(c[0]))),"mut")));
 const nAuth=D.members.map(()=>0),nJoin=D.members.map(()=>0),rows=[];
 D.bills.forEach(b=>{b.m.forEach(i=>nAuth[i]++);b.j.forEach(i=>nJoin[i]++)});
@@ -254,7 +307,9 @@ const pick=i=>{mem=mem===i?null:i;shown=50;draw()};
 function draw(){
   const q=$("q").value.trim().toLowerCase(),s=$("sub").value,tp=$("top").value;
   const base=D.bills.filter(b=>(mem!=null?b.m.includes(mem)||b.j.includes(mem):!tar||[...b.m,...b.j].some(i=>D.members[i].t))&&(!s||b.s.includes(s))&&(!tp||b.t.includes(tp))&&(!q||(b.b+" "+b.c+" "+[...b.a,...b.co,...b.sp,...b.cs].join(" ")).toLowerCase().includes(q)));
-  const hit=base.filter(b=>(st==null||b.g===st)&&(!dead||b.x)&&(!risk||b.r));
+  const hit=base.filter(b=>(st==null||b.g===st)&&(!dead||b.x)&&(!risk||b.r)&&(!hrg||ahead(b).length));
+  calendar(base);
+  $("hrg").textContent="Hearing scheduled "+base.filter(b=>ahead(b).length).length;$("hrg").setAttribute("aria-pressed",hrg);
   $("risk").textContent="At risk "+base.filter(b=>b.r).length;$("risk").setAttribute("aria-pressed",risk);
   $("dead").textContent="Missed a deadline "+base.filter(b=>b.x).length;$("dead").setAttribute("aria-pressed",dead);
   $("tar").setAttribute("aria-pressed",tar);$("all").setAttribute("aria-pressed",!tar);
@@ -278,6 +333,7 @@ function draw(){
     [["Coauthors",b.co],["Sponsors",b.sp],["Cosponsors",b.cs]].forEach(([t,v])=>{if(v.length)a.append(el("div",t+": "+(v.length>6?v.slice(0,6).join(", ")+" +"+(v.length-6):v.join(", ")),"mut"))});
     if(b.cm)a.append(el("div","Companion: "+b.cm,"mut"));
     b.k.forEach(k=>a.append(el("div",k,"mut")));
+    ahead(b).forEach(h=>a.append(el("div","Public hearing "+(h[0]===todayIso?"today":day(h[0]))+" · "+h[1]+(h[2]?" "+h[2]:" committee"),"hear")));
     if(b.x)a.append(el("div","Missed deadline to "+b.nd[1]+" ("+day(b.nd[0])+")"+(b.alive?" · identical bill "+b.alive+" still alive":" · likely dead"),"miss"));
     else if(b.r)a.append(el("div","At risk: not through the Senate by "+day(b.p)+", too late to be realistic in the House (formal deadline "+day(b.nd[0])+")","risk"));
     else if(b.p&&left(b.p)>=0){const n=left(b.p);a.append(el("div",(n<2?inDays(n)[0].toUpperCase()+inDays(n).slice(1):n+" days")+" left to pass the Senate in practice ("+day(b.p)+"; formally "+day(b.nd[0])+")","due"))}
@@ -303,6 +359,7 @@ function draw(){
 $("tar").onclick=()=>{tar=true;shown=50;draw()};
 $("all").onclick=()=>{tar=false;mem=null;shown=50;draw()};
 $("risk").onclick=()=>{risk=!risk;shown=50;draw()};
+$("hrg").onclick=()=>{hrg=!hrg;shown=50;draw()};
 $("dead").onclick=()=>{dead=!dead;shown=50;draw()};
 $("grp").onclick=()=>{grp=!grp;shown=50;draw()};
 $("q").oninput=$("sub").onchange=$("top").onchange=()=>{shown=50;draw()};
