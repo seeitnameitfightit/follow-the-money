@@ -6,7 +6,8 @@ import csv, datetime as dt, json, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # district, name, party, chamber of the bill, author strings as the Legislature writes them
-# Every seat: [seat, name, party, author strings as the Legislature writes them, in Tarrant delegation].
+# Every seat: [seat, name, party, author strings as the Legislature writes them, in Tarrant delegation,
+# TEC filer ID for the campaign finance page ("" if none)].
 # Edit roster.json when a seat changes hands.
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "roster.json"), encoding="utf-8") as _f:
     ROSTER = json.load(_f)
@@ -113,7 +114,7 @@ def main():
         rows = list(csv.DictReader(fh))
     bills = []
     index, unknown = {"S": {}, "H": {}}, set()
-    for i, (seat, _, _, keys, _) in enumerate(ROSTER):
+    for i, (seat, _, _, keys, *_) in enumerate(ROSTER):
         for k in keys:
             index[seat[0]][norm(k)] = i
     for x in rows:
@@ -163,7 +164,7 @@ def main():
     bills.sort(key=lambda b: (b["d"], b["b"]), reverse=True)
     data = {
         "asof": max((iso(x["file_updated"]) for x in rows), default=""),
-        "members": [{"d": d, "n": n, "p": p, "t": t} for d, n, p, _, t in ROSTER],
+        "members": [{"d": d, "n": n, "p": p, "t": t, "f": f} for d, n, p, _, t, f in ROSTER],
         "stages": STAGES, "cal": CALENDAR, "topics": list(TOPICS), "bills": bills,
     }
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
@@ -195,10 +196,14 @@ article{background:var(--card);border:1px solid var(--line);border-radius:10px;p
 article a,article strong{color:var(--acc);font-weight:700;text-decoration:none}
 article p{margin:5px 0}details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}summary{cursor:pointer}
 #roster summary{font-weight:700}
-#roster button{display:grid;grid-template-columns:58px 1fr 20px 70px;gap:8px;align-items:baseline;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:9px 4px}
+#roster .r,#roster .h{display:grid;grid-template-columns:1fr 64px;gap:8px;align-items:stretch;border-top:1px solid var(--line)}
+#roster .h{border:0;padding-top:8px}
+#roster button,#roster .h>span:first-child{display:grid;grid-template-columns:52px 1fr 18px 34px;gap:6px;align-items:baseline;width:100%;text-align:left}
+#roster button{border:0;border-radius:0;background:none;padding:9px 4px}
 #roster button[aria-pressed=true]{box-shadow:inset 3px 0 0 var(--acc);background:var(--chip)}
 #roster button:disabled{cursor:default;color:var(--mut)}
-#roster .h{display:grid;grid-template-columns:58px 1fr 20px 70px;gap:8px;padding:8px 4px 4px}
+#roster a,#picked a{color:var(--acc);font-size:13px;font-weight:600;align-self:center;text-decoration:none}#roster a{padding:9px 0;text-align:right}
+#picked{align-items:center}
 #roster .n{text-align:right;font-variant-numeric:tabular-nums}#roster .D{color:var(--d);font-weight:700}#roster .R{color:var(--r);font-weight:700}
 .due{font-size:13px;font-weight:600}.risk{font-size:13px;font-weight:700;color:var(--acc)}.miss{font-size:13px;font-weight:700;color:var(--r)}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 8px;font-size:12px;color:var(--mut);margin:2px 3px 0 0}
@@ -234,16 +239,17 @@ $("next").textContent=upcoming?upcoming[1]+": "+inDays(left(upcoming[0])):"Sessi
 $("dates").append(...D.cal.map(c=>el("div",day(c[0])+" · "+c[1]+(c[2]?" (expected)":"")+(left(c[0])<0?" · passed":" · "+inDays(left(c[0]))),"mut")));
 const nAuth=D.members.map(()=>0),nJoin=D.members.map(()=>0),rows=[];
 D.bills.forEach(b=>{b.m.forEach(i=>nAuth[i]++);b.j.forEach(i=>nJoin[i]++)});
+const money=(m,t)=>{const a=el("a",t);a.href="../explorer/index.html#"+m.f;a.setAttribute("aria-label","Campaign finance for "+m.n);return a};
 const pick=i=>{mem=mem===i?null:i;shown=50;draw()};
 [["Texas Senate","SD"],["Texas House","HD"]].forEach(([title,pre])=>{
   const list=D.members.map((m,i)=>[m,i]).filter(([m])=>m.d.startsWith(pre));
   const d=el("details"),head=el("div",null,"h mut");
-  head.append(el("span","Seat"),el("span","Legislator"),el("span",""),el("span","Bills filed","n"));
+  const cols=el("span");cols.append(el("span","Seat"),el("span","Legislator"),el("span",""),el("span","Bills","n"));head.append(cols,el("span",""));
   d.append(el("summary",title+" ("+list.length+" seats)"),head,...list.map(([m,i])=>{
     const x=el("button");
     x.append(el("span",m.d,"mut"),el("span",m.n),el("span",m.p,m.p),el("span",m.p?nAuth[i]:"","n"));
     if(m.p){rows[i]=x;x.onclick=()=>{pick(i);if(mem===i)$("picked").scrollIntoView({behavior:"smooth"})}}else x.disabled=true;
-    return x}));
+    const r=el("div",null,"r");r.append(x);if(m.f)r.append(money(m,"Money →"));return r}));
   $("roster").append(d)});
 function draw(){
   const q=$("q").value.trim().toLowerCase(),s=$("sub").value,tp=$("top").value;
@@ -260,7 +266,7 @@ function draw(){
     x.setAttribute("aria-pressed",mem===i);x.onclick=()=>pick(i);return x}).filter(Boolean):[]));
   rows.forEach((x,i)=>x&&x.setAttribute("aria-pressed",mem===i));
   $("picked").hidden=mem==null;
-  if(mem!=null){const m=D.members[mem],x=el("button","Showing "+m.n+" ("+m.d+") · clear ✕");x.onclick=()=>pick(mem);$("picked").replaceChildren(x)}
+  if(mem!=null){const m=D.members[mem],x=el("button","Showing "+m.n+" ("+m.d+") · clear ✕");x.onclick=()=>pick(mem);$("picked").replaceChildren(x,...(m.f?[money(m,"Campaign finance →")]:[]))}
   $("stages").replaceChildren(...D.stages.map((name,i)=>{
     const x=el("button",name+" "+base.filter(b=>b.g===i).length);x.setAttribute("aria-pressed",st===i);
     x.onclick=()=>{st=st===i?null:i;shown=50;draw()};return x}));
