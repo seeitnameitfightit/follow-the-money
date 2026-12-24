@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # district, name, party, chamber of the bill, author strings as the Legislature writes them
 # Every seat: [seat, name, party, author strings as the Legislature writes them, in Tarrant delegation,
-# TEC filer ID for the campaign finance page ("" if none)].
+# TEC filer ID for the campaign finance page, or a site path such as a race page ("" if none)].
 # Edit roster.json when a seat changes hands.
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "roster.json"), encoding="utf-8") as _f:
     ROSTER = json.load(_f)
@@ -239,7 +239,7 @@ $("next").textContent=upcoming?upcoming[1]+": "+inDays(left(upcoming[0])):"Sessi
 $("dates").append(...D.cal.map(c=>el("div",day(c[0])+" · "+c[1]+(c[2]?" (expected)":"")+(left(c[0])<0?" · passed":" · "+inDays(left(c[0]))),"mut")));
 const nAuth=D.members.map(()=>0),nJoin=D.members.map(()=>0),rows=[];
 D.bills.forEach(b=>{b.m.forEach(i=>nAuth[i]++);b.j.forEach(i=>nJoin[i]++)});
-const money=(m,t)=>{const a=el("a",t);a.href="../explorer/index.html#"+m.f;a.setAttribute("aria-label","Campaign finance for "+m.n);return a};
+const money=(m,t)=>{const a=el("a",t);a.href=m.f.includes("/")?"../"+m.f:"../explorer/index.html#"+m.f;a.setAttribute("aria-label","Campaign finance for "+m.n);return a};
 const pick=i=>{mem=mem===i?null:i;shown=50;draw()};
 [["Texas Senate","SD"],["Texas House","HD"]].forEach(([title,pre])=>{
   const list=D.members.map((m,i)=>[m,i]).filter(([m])=>m.d.startsWith(pre));
