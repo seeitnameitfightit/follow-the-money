@@ -381,7 +381,29 @@
   const wheelHtml = isCounty || (G.map && !isPct) ? `<section aria-labelledby="wh-h" id="wh-sec"><h2 id="wh-h">Did the redder precincts stay home?</h2><div id="wh"><p class="note">Loading…</p></div></section>` : '';
   const whereHtml = isPct && D.where && D.where.length ? `<section aria-labelledby="wr-h"><h2 id="wr-h">Where this precinct sits</h2><p class="sub">The districts this precinct belongs to. Where a precinct is split between districts, the share is of its registered voters.</p><ul class="kv">${D.where.map(([lab, items]) => `<li><span>${esc(lab)}</span><span>${items.map(([nm, sl, sh]) => `${sl ? `<a href="../${sl}/index.html">${esc(nm)}</a>` : esc(nm)}${sh < 95 ? ` <small>(${sh}%)</small>` : ''}`).join(', ')}</span></li>`).join('')}</ul></section>` : '';
   const ppHtml = !isCounty && !isPct && G.map && G.map.in.length + G.map.part.length >= 2 ? `<section aria-labelledby="pp-h" id="pp-sec"><h2 id="pp-h">How each precinct has moved</h2><div id="pp"><p class="note">Loading…</p></div></section>` : '';
-  const topResults = seatHtml + G26.map(genHtml).join('') + trendHtml + mapHtml + wheelHtml;          // the 2026 results: near the top of the page
+  // ---------- Nov 2024 vs Nov 2026: who came back, stayed home, is new (build_whochanged.py)
+  const wcHtml = (() => {
+    const W = G.wc; if (!isPct || !W) return '';
+    const [stay, drop, nw] = W.n, v24 = stay + drop, v26 = stay + nw, max = Math.max(v24, v26); if (!v24 || !v26) return '';
+    const C = G.wc_county, pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—', cn = v => v == null ? 'fewer than 10' : fmtN(v);
+    const seg = (v, col, fg, txt) => v > 0 ? `<div class="sb-seg" style="flex:0 0 calc(${v / max * 100}% - 2px);background:${col};color:${fg}" title="${txt}: ${fmtN(v)}">${v / max >= .28 ? fmtN(v) + ' ' + txt : v / max >= .1 ? fmtN(v) : ''}</div>` : '';
+    const bar = (lab, tot, segs) => `<div class="sb-row"><div class="sb-label"><b>${lab}</b><span class="num">${fmtN(tot)} voters</span></div><div class="sb-track" style="height:28px">${segs}</div></div>`;
+    const NEW = '#e0a526', OLD = 'var(--ink-2)';
+    const key = `<div class="sb-key"><span><i style="width:10px;height:10px;background:${OLD}"></i>Came back</span><span><i style="width:10px;height:10px;background:var(--grid)"></i>Stayed home</span><span><i style="width:10px;height:10px;background:${NEW}"></i>New since Nov 2024</span></div>`;
+    const recRow = (lab, a) => `<tr><td>${lab}</td><td class="r num">${cn(a[0])}</td><td class="r num">${cn(a[1])}</td><td class="r num">${a[2] == null ? '—' : fmtN(a[2])}</td></tr>`;
+    const rec = `<h3 style="margin:20px 0 4px">By primary history</h3><div style="overflow-x:auto"><table class="ntab"><thead><tr><th>Group</th><th class="r">Democratic</th><th class="r">Republican</th><th class="r">No primary</th></tr></thead><tbody>${recRow('Stayed home', W.drop)}${recRow('New', W.new)}</tbody></table></div><p class="note">The latest party primary each person voted in, 2018 to 2026. A primary choice is not a record of how anyone voted in November. New voters could pick up a label in March 2026; most people who stayed home carry older ones. Counts under 10, and any figure that would reveal them, are held back.</p>`;
+    const ages = ['Came back', 'Stayed home', 'New'].map((l, i) => [l, W.age[i]]).filter(x => x[1] != null);
+    const hb = (l, v, w, col) => `<div class="hb-row"><span class="hb-l">${l}</span><span class="hb-t"><i style="width:${w}%;background:${col}"></i></span><span class="hb-v num">${v}</span></div>`;
+    const ageH = ages.length ? `<h3 style="margin:20px 0 8px">Median age</h3><div class="hb">${ages.map(([l, v]) => hb(l, v, v, l === 'New' ? NEW : l === 'Came back' ? OLD : 'var(--ink-3)')).join('')}</div>` : '';
+    const RL = ['White', 'Hispanic', 'Black', 'Asian'], a = W.race_drop, b = W.race_new;
+    const rv = v => v == null ? '—' : v + '%';
+    const raceH = a || b ? `<h3 style="margin:20px 0 4px">Race and ethnicity, estimated</h3><div style="overflow-x:auto"><table class="ntab"><thead><tr><th>Group</th><th class="r">Stayed home</th><th class="r">New</th></tr></thead><tbody>${RL.map((l, i) => `<tr><td>${l}</td><td class="r num">${a ? rv(a[i]) : '—'}</td><td class="r num">${b ? rv(b[i]) : '—'}</td></tr>`).join('')}</tbody></table></div><p class="note"><b>Not exact.</b> These are statistical guesses from surname and address, rougher for one precinct than for a district. A dash means too few people to show (under 50 in the group, or under 10 in that row).</p>` : '<p class="note">Too few people in these groups to estimate race and ethnicity.</p>';
+    return `<section aria-labelledby="wc-h"><h2 id="wc-h">${pct(stay, v24)} of 2024 voters came back here, and ${fmtN(nw)} voters were new</h2>
+      <p class="sub">People registered in this precinct today: who voted in November 2024, November 2026, or both.${C ? ` Countywide, ${pct(C.n[0], C.n[0] + C.n[1])} of 2024 voters came back.` : ''}</p>
+      <div class="sizebar">${bar('November 2024', v24, seg(stay, OLD, 'var(--bg)', 'came back') + seg(drop, 'var(--grid)', 'var(--ink)', 'stayed home'))}${bar('November 2026', v26, seg(stay, OLD, 'var(--bg)', 'returning') + seg(nw, NEW, '#1c1b19', 'new'))}</div>${key}${rec}${ageH}${raceH}
+      <p class="note">From the county’s voter lists and voter file. “New” means newly eligible or newly registered, or registered in 2024 and did not vote. People since removed from the rolls are missing.${G.wc_off && v26 < G.wc_off ? ` This accounts for ${fmtN(v26)} of the ${fmtN(G.wc_off)} ballots counted here in November 2026.` : ''}</p>${MARK}</section>`;
+  })();
+  const topResults = seatHtml + G26.map(genHtml).join('') + wcHtml + trendHtml + mapHtml + wheelHtml;          // the 2026 results: near the top of the page
   const resultsHtml = primaryHtml + GEN.filter(rs => rs.key !== 'g26').map(genHtml).join('');
 
   const app = $('#app');
