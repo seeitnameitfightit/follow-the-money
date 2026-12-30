@@ -753,7 +753,7 @@
       if (!all.length) return;
       const yi = P.v[me] ? P.v[me].length - 1 : 13, MG = v => v == null ? '' : `<small style="color:${v >= 0 ? 'var(--dem)' : 'var(--rep)'}">${v >= 0 ? 'D' : 'R'}+${Math.abs(v).toFixed(1)}</small>`;
       const cap = 36, shown = all.slice(0, cap);
-      $('#nb').innerHTML = `<p class="sub">The other ${all.length} precinct${all.length === 1 ? '' : 's'} in ${esc(a[0])}, with the 2026 governor margin. <a href="../${a[1]}/index.html">All of ${esc(a[0])} ›</a></p><p style="line-height:2">${shown.map(x => `<a href="../precinct-${x}/index.html" style="margin-right:12px;white-space:nowrap">${x} ${MG(P.v[x] && P.v[x][yi] && P.v[x][yi][0])}</a>`).join('')}${all.length > cap ? ` <a href="../${a[1]}/index.html">and ${all.length - cap} more ›</a>` : ''}</p>`;
+      $('#nb').innerHTML = `<p class="sub">The other ${all.length} precinct${all.length === 1 ? '' : 's'} in ${esc(a[0])}, with the 2026 governor margin. <a href="../${a[1]}/index.html">All of ${esc(a[0])} ›</a></p><p style="display:flex;flex-wrap:wrap;gap:4px 14px;line-height:2">${shown.map(x => `<a href="../precinct-${x}/index.html" style="white-space:nowrap">${x} ${MG(P.v[x] && P.v[x][yi] && P.v[x][yi][0])}</a>`).join('')}${all.length > cap ? ` <a href="../${a[1]}/index.html">and ${all.length - cap} more ›</a>` : ''}</p>`;
       $('#nb-sec').hidden = false;
     } catch (e) { /* section stays hidden */ }
   })();
